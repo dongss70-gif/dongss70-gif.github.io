@@ -1423,6 +1423,18 @@
   .btn-primary.confirm-quit { background: linear-gradient(135deg, #ff7d8f, #ffa06b); box-shadow: 0 4px 0 #c9584a; color: #fff; }
   .btn-primary.confirm-quit:active { box-shadow: 0 1px 0 #c9584a; }
   .stages-close { margin-top: 8px; width: 100%; }
+
+  /* v8: 5 top-bar buttons (🏠·단계·BGM·🔊·가이드) fit narrow phones (≤400px) */
+  @media (max-width: 400px) {
+    .app { padding-left: 6px; padding-right: 6px; }
+    .topbar { gap: 2px; }
+    .brand { gap: 4px; }
+    .brand h1 { font-size: 20px; }
+    .stage-badge { font-size: 10px; padding: 3px 5px; }
+    .top-btns { gap: 3px; }
+    .icon-btn { padding: 0 5px; min-width: 30px; font-size: 11px; }
+    .icon-btn.small { padding: 0 4px; font-size: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -3643,8 +3655,8 @@
     cross: ['bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'rainbow', 'rainbow', 'rainbow', 'rainbow', 'rainbow'],
     // 2×2 square cluster: line 40% (h/v) · tornado 30% · bomb 30%
     square: ['line', 'line', 'line', 'line', 'tornado', 'tornado', 'tornado', 'bomb', 'bomb', 'bomb'],
-    // big cluster (6+ cells): tornado / rainbow only
-    bigCluster: ['tornado', 'rainbow'],
+    // big cluster (6+ cells): rainbow 2 : tornado 1 (premium reward for a rare big shape)
+    bigCluster: ['rainbow', 'rainbow', 'tornado'],
     // straight 6+ line: tornado 2 : rainbow 1
     longLine: ['tornado', 'tornado', 'rainbow']
   };
