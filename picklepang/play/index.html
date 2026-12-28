@@ -34,6 +34,8 @@
    * Chosen: #1 Cozy midnight arcade puzzle mat.
    * v3: BGM (melody + bass only, clock-tick percussion removed) + richer SFX, higher difficulty (ice tiles + tighter moves), 3x3 square bomb (L/T & 2x2 matches),
    * and a persistent item tray (Hammer / Shuffle / +5 Moves) earned on stage clears.
+   * v8: intro title screen (START + music), exit confirm dialog ("종료할까요?"), every special item fires on tap or swap,
+   * seeded-random balanced ice placement (~+20% budget) and balanced special-item spawn bags.
    */
 
   :root {
@@ -1333,6 +1335,94 @@
     will-change: transform, opacity;
   }
   .shuffle-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+  /* ===== v8: Intro title screen, exit confirm, intro audio toggles ===== */
+  .intro-overlay {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 16% 12%, #ffd9e9 0%, transparent 44%),
+      radial-gradient(circle at 86% 10%, #cdf5f0 0%, transparent 42%),
+      radial-gradient(circle at 18% 88%, #dcebff 0%, transparent 46%),
+      radial-gradient(circle at 86% 86%, #fff0c8 0%, transparent 44%),
+      linear-gradient(165deg, #fff6fa 0%, #fdeeff 38%, #e9faf5 72%, #fff8ea 100%);
+    transition: opacity 0.28s ease;
+  }
+  .intro-overlay.hidden { display: none; }
+  .intro-overlay.leaving { opacity: 0; pointer-events: none; }
+  .intro-inner {
+    position: relative; width: 100%; max-width: 400px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    text-align: center; padding-top: 40px;
+    animation: introIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes introIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  .intro-audio { position: absolute; top: 0; right: 0; display: flex; gap: 6px; z-index: 2; }
+  .intro-audio .icon-btn { height: 40px; min-width: 40px; font-size: 13px; }
+  .intro-logo {
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: clamp(62px, 19vw, 88px); line-height: 1.05;
+    color: #ff4f8f; letter-spacing: 2px;
+    text-shadow: 0 4px 0 #ffffff, 0 8px 0 #ffc0d8, 0 14px 22px rgba(255, 120, 170, 0.38);
+    animation: introLogo 2.8s ease-in-out infinite;
+  }
+  @keyframes introLogo {
+    0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+    50% { transform: translateY(-8px) rotate(1.2deg); }
+  }
+  .intro-tag { font-family: 'Jua', 'Pretendard', sans-serif; font-size: 17px; color: #7a5a9a; margin-top: -4px; }
+  .intro-chars { display: flex; justify-content: center; align-items: flex-end; gap: 8px; margin: 8px 0 2px; }
+  .intro-char { display: flex; flex-direction: column; align-items: center; gap: 3px; animation: introCharFloat 2.4s ease-in-out infinite; }
+  .intro-char:nth-child(1) { animation-delay: -0.2s; }
+  .intro-char:nth-child(2) { animation-delay: -0.9s; }
+  .intro-char:nth-child(3) { animation-delay: -1.6s; }
+  .intro-char:nth-child(4) { animation-delay: -0.5s; }
+  .intro-char:nth-child(5) { animation-delay: -1.2s; }
+  @keyframes introCharFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-7px); }
+  }
+  .intro-char .char-badge { width: 54px; height: 54px; border-radius: 16px; }
+  .intro-char .char-badge svg { width: 44px; height: 44px; }
+  .intro-char-name { font-family: 'Jua', 'Pretendard', sans-serif; font-size: 12px; color: #8a6aa8; }
+  .intro-start {
+    margin-top: 10px; width: min(78vw, 260px); min-height: 68px;
+    border: none; border-radius: 999px;
+    background: linear-gradient(135deg, #ff8fba 0%, #ffb36b 55%, #ffd76a 100%);
+    color: #4a1430;
+    font-family: 'Press Start 2P', 'Jua', 'Pretendard', sans-serif;
+    font-size: 25px; letter-spacing: 2px; cursor: pointer;
+    box-shadow: 0 6px 0 #d9714f, 0 14px 24px rgba(230, 120, 140, 0.35), inset 0 3px 0 rgba(255, 255, 255, 0.6);
+    animation: introStartPulse 1.7s ease-in-out infinite;
+  }
+  .intro-start:active { transform: translateY(4px) scale(0.97); box-shadow: 0 2px 0 #d9714f; }
+  @keyframes introStartPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.045); }
+  }
+  .intro-hint { font-size: 13px; color: #7a5a9a; line-height: 1.4; }
+  .intro-hint b { color: #d23c74; }
+  .intro-stages {
+    margin-top: 2px; min-height: 44px; padding: 0 18px; border-radius: 999px;
+    border: 1.5px solid #f3cfe2; background: rgba(255, 255, 255, 0.86); color: #7a5a9a;
+    font-family: 'Jua', 'Pretendard', sans-serif; font-size: 15px; cursor: pointer;
+    box-shadow: 0 2px 5px rgba(230, 150, 190, 0.22);
+  }
+  .intro-stages:active { transform: scale(0.96); }
+
+  /* Exit confirm dialog */
+  #exitOverlay { z-index: 70; }
+  .confirm-sheet h2 { font-size: 27px; }
+  .confirm-btns { display: flex; gap: 10px; margin-top: 16px; }
+  .confirm-btns button { flex: 1; min-height: 52px; font-size: 17px; }
+  .btn-primary.confirm-quit { background: linear-gradient(135deg, #ff7d8f, #ffa06b); box-shadow: 0 4px 0 #c9584a; color: #fff; }
+  .btn-primary.confirm-quit:active { box-shadow: 0 1px 0 #c9584a; }
+  .stages-close { margin-top: 8px; width: 100%; }
 </style>
 </head>
 <body>
@@ -1356,6 +1446,7 @@
       <span class="stage-badge" id="stageBadge">1단계</span>
     </div>
     <div class="top-btns">
+      <button class="icon-btn" id="btnExit" type="button" aria-label="나가기">🏠</button>
       <button class="icon-btn" id="btnStages" type="button">단계</button>
       <button class="icon-btn" id="btnBgm" type="button" aria-label="배경음악">BGM</button>
       <button class="icon-btn" id="btnSfx" type="button" aria-label="효과음">🔊</button>
@@ -1410,15 +1501,44 @@
   <footer class="legend" id="legendRow"></footer>
 </div>
 
+<!-- Intro / Title Screen -->
+<div class="intro-overlay" id="introOverlay" role="dialog" aria-label="피클팡 시작 화면">
+  <div class="intro-inner">
+    <div class="intro-audio">
+      <button class="icon-btn" id="introBtnBgm" type="button" aria-label="배경음악">BGM ♪</button>
+      <button class="icon-btn" id="introBtnSfx" type="button" aria-label="효과음">🔊</button>
+    </div>
+    <div class="intro-logo" aria-label="피클팡">피클팡</div>
+    <div class="intro-tag">캔디처럼 달콤한 얼음 깨기 퍼즐!</div>
+    <div class="intro-chars" id="introChars"></div>
+    <button class="intro-start" id="btnIntroStart" type="button">START</button>
+    <div class="intro-hint" id="introHint">♪ START를 누르면 음악과 함께 <b id="introStageLabel">1단계</b>부터 시작!</div>
+    <button class="intro-stages" id="btnIntroStages" type="button">단계 선택</button>
+  </div>
+</div>
+
+<!-- Exit Confirm Overlay -->
+<div class="overlay hidden" id="exitOverlay" role="dialog" aria-label="종료 확인">
+  <div class="sheet confirm-sheet">
+    <h2>종료할까요?</h2>
+    <p>지금 나가면 이번 판은 처음부터 다시 시작해요.<br>배경음악도 함께 멈춰요.</p>
+    <div class="confirm-btns">
+      <button class="btn-secondary" id="btnExitStay" type="button">계속하기</button>
+      <button class="btn-primary confirm-quit" id="btnExitQuit" type="button">종료</button>
+    </div>
+  </div>
+</div>
+
 <!-- Start / Stage Select Overlay -->
-<div class="overlay" id="startOverlay">
+<div class="overlay hidden" id="startOverlay">
   <div class="sheet">
     <h2>피클팡!</h2>
-    <p>카드를 끌어당겨 맞추세요!<br>4개=<strong>줄팡</strong> · L/T·2×2=<strong>폭탄</strong> · 5개=<strong>무지개 LP</strong> · 6개+=<strong>회오리</strong><br><strong>얼음</strong>을 다 깨면 클리어! 반짝이는 두꺼운 얼음은 두 번 깨요.<br>아이템끼리 겹치면 초강력 콤보 발동! (오른쪽 <strong>가이드</strong> 버튼)</p>
+    <p>카드를 끌어당겨 맞추세요!<br>4개=<strong>줄팡</strong> · L/T·2×2=<strong>폭탄</strong> · 5개=<strong>무지개 LP</strong> · 6개+=<strong>회오리</strong><br><strong>얼음</strong>을 다 깨면 클리어! 반짝이는 두꺼운 얼음은 두 번 깨요.<br>아이템을 톡 누르거나 이웃 칸으로 밀면 즉시 발동! 아이템끼리 겹치면 초강력 콤보! (오른쪽 <strong>가이드</strong> 버튼)</p>
     <div class="char-strip" id="startChars"></div>
     <div class="chapter-tabs" id="chapterTabs"></div>
     <div class="stage-grid" id="stageGrid"></div>
     <button class="btn-primary" id="btnStart" type="button">1단계 시작!</button>
+    <button class="btn-secondary stages-close" id="btnStagesClose" type="button">← 돌아가기</button>
   </div>
 </div>
 
@@ -1614,28 +1734,9 @@
   const CHAR_NAMES = ['베리', '푸딩', '피클리', '민티', '포도냥'];
   const TOTAL_STAGES = 1000;
   const STAGES_PER_CHAPTER = 100;
-  const MAX_ICE_LAYERS = 34;
-  const MAX_ICE_DOUBLES = 12;
+  const MAX_ICE_LAYERS = 42;
+  const MAX_ICE_DOUBLES = 15;
   let activeChapter = 0;
-
-  // Symmetrical cute ice shapes on the 7x7 board (centered on [3,3]).
-  // Each unit is one cell or a mirrored group, ordered from the center outward.
-  const ICE_SHAPE_TEMPLATES = [
-    // Snow ring (hollow around the center)
-    [[[2,2],[2,4],[4,2],[4,4]], [[2,3],[4,3]], [[3,2],[3,4]], [[3,3]], [[1,1],[1,5],[5,1],[5,5]], [[1,3],[5,3]], [[3,1],[3,5]], [[1,2],[1,4],[5,2],[5,4]], [[2,1],[2,5],[4,1],[4,5]]],
-    // Plus / snowflake arms
-    [[[3,3]], [[3,2],[3,4]], [[2,3],[4,3]], [[3,1],[3,5]], [[1,3],[5,3]], [[2,2],[2,4],[4,2],[4,4]], [[1,1],[1,5],[5,1],[5,5]], [[1,2],[1,4],[5,2],[5,4]]],
-    // Hollow diamond
-    [[[2,2],[2,4],[4,2],[4,4]], [[1,3],[5,3]], [[3,1],[3,5]], [[2,3],[4,3]], [[3,2],[3,4]], [[3,3]], [[1,1],[1,5],[5,1],[5,5]]],
-    // X sparkle
-    [[[2,2],[2,4],[4,2],[4,4]], [[3,3]], [[1,1],[1,5],[5,1],[5,5]], [[1,3],[5,3]], [[3,1],[3,5]], [[1,2],[1,4],[5,2],[5,4]], [[2,1],[2,5],[4,1],[4,5]]],
-    // Four-corner frame
-    [[[1,1],[1,5],[5,1],[5,5]], [[1,2],[1,4],[5,2],[5,4]], [[2,1],[2,5],[4,1],[4,5]], [[3,1],[3,5]], [[1,3],[5,3]], [[2,2],[2,4],[4,2],[4,4]], [[3,2],[3,4]], [[2,3],[4,3]], [[3,3]]],
-    // Candy wings (horizontal)
-    [[[3,2],[3,4]], [[3,1],[3,5]], [[2,3],[4,3]], [[2,2],[2,4],[4,2],[4,4]], [[3,3]], [[1,2],[1,4],[5,2],[5,4]], [[1,1],[1,5],[5,1],[5,5]], [[1,3],[5,3]]],
-    // Twin ears (cat face)
-    [[[1,2],[1,4]], [[2,2],[2,4]], [[3,2],[3,4]], [[4,2],[4,4]], [[3,3]], [[2,3],[4,3]], [[1,1],[1,5],[5,1],[5,5]], [[1,3],[5,3]], [[3,1],[3,5]]]
-  ];
 
   function seededShuffle(arr, seed) {
     const out = arr.slice();
@@ -1648,22 +1749,34 @@
     return out;
   }
 
-  // v7 ice budget: smooth tile & 2-layer ramp across 1..1,000.
-  // tiles: 7 (stage 1) → 16 (stage 80) → 18 (160) → 19 (240) → 20 (late) · +3 boss / −2 rest
-  // 2-layer: stage 5+ (~28% of tiles) climbing to ~54% late · +2 boss / −1 rest
-  // layer cap: normal 30 · rest 26 · boss 34 (MAX_ICE_LAYERS)
+  // v8: seeded PRNG (mulberry32) — same stage number always gives the same ice layout
+  // (fair on retry), while every stage gets its own varied, non-symmetric arrangement.
+  function makeStageRng(n, salt = 0) {
+    let s = (Math.imul((n | 0) + 0x9e3779b9, 0x85ebca6b) ^ Math.imul((salt | 0) + 0x165667b1, 0xc2b2ae35)) >>> 0;
+    return function rng() {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // v8 ice budget: ~+20% over v7 (a touch harder, still playful).
+  // tiles: 8 (stage 1) → 19 (stage 80) → 22 (160) → 23 (240) → 24 (320+) · +3 boss / −2 rest
+  // 2-layer: stage 5+ (~30% of tiles) climbing to ~56% late · +2 boss / −1 rest
+  // layer cap: normal 36 · rest 32 · boss 42 (MAX_ICE_LAYERS)
   function iceBudget(n, isBoss, isRest) {
     let tiles;
-    if (n <= 80) tiles = 7 + Math.floor((n - 1) / 8);            // 7 → 16
-    else if (n <= 160) tiles = 16 + Math.floor((n - 81) / 27);   // 16 → 18
-    else if (n <= 240) tiles = 18 + Math.floor((n - 161) / 40);  // 18 → 19
-    else if (n <= 320) tiles = 19 + Math.floor((n - 241) / 40);  // 19 → 20
-    else tiles = 20;
+    if (n <= 80) tiles = 8 + Math.floor((n - 1) / 7);            // 8 → 19
+    else if (n <= 160) tiles = 19 + Math.floor((n - 81) / 21);   // 19 → 22
+    else if (n <= 240) tiles = 22 + Math.floor((n - 161) / 40);  // 22 → 23
+    else tiles = 24;                                              // 24
     if (isBoss) tiles += 3;
 
     let doubles = 0;
     if (n >= 5) {
-      const frac = 0.28 + 0.26 * Math.min(1, (n - 5) / 650);
+      const frac = 0.30 + 0.26 * Math.min(1, (n - 5) / 650);
       doubles = Math.round(tiles * frac);
       if (isBoss) doubles += 2;
     }
@@ -1675,143 +1788,82 @@
     return { tiles, doubles };
   }
 
-  // Build a symmetrical, cute ice pattern for the stage's active cells.
-  // Every unit is closed under the terrain's symmetry (180° rotation when the terrain allows it, else left-right mirror),
-  // so both 1-layer tiles and 2-layer ice stay deterministic and symmetrical.
+  function budgetLayerCap(isBoss, isRest) {
+    return isBoss ? MAX_ICE_LAYERS : isRest ? 32 : 36;
+  }
+
+  // v8: seeded-random, balanced ice placement (no fixed symmetric templates).
+  // - total ice cells never exceed (active cells − 2) → the board always has room to refill & play
+  // - row/col caps + cluster-growing keep the ice spread out and connected (each ice cell touches
+  //   another ice cell orthogonally — no lonely isolated ice), with a repair pass to guarantee it
+  // - 2-layer (hollow crystal) ice is chosen centre-outward, randomly within each ring, within the layer cap
   function buildIceCoords(n, activeCells, isBoss, isRest, tier) {
     const kOf = (r, c) => r + ',' + c;
     const activeSet = new Set(activeCells.map((p) => kOf(p.r, p.c)));
-
-    // Stage 1: easy, cute 7-cell 1-layer ice (two rows of three + center)
-    if (n === 1) {
-      return [[2, 2], [2, 3], [2, 4], [3, 3], [4, 2], [4, 3], [4, 4]]
-        .filter(([r, c]) => activeSet.has(kOf(r, c)))
-        .map(([r, c]) => ({ r, c, lv: 1 }));
-    }
-
     const budget = iceBudget(n, isBoss, isRest);
-    const target = Math.min(budget.tiles, activeCells.length - 2);
+    const target = Math.max(1, Math.min(budget.tiles, activeCells.length - 2));
+    const rng = makeStageRng(n, isBoss ? 7 : isRest ? 3 : 1);
+    const chosen = new Set();
+    const chosenList = [];
+    const rowCnt = new Array(SIZE).fill(0);
+    const colCnt = new Array(SIZE).fill(0);
+    const rowCap = Math.ceil(target / SIZE) + 1;
+    const colCap = Math.ceil(target / SIZE) + 1;
+    const neighborsOf = (r, c) => [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([rr, cc]) => activeSet.has(kOf(rr, cc)));
+    const hasChosenNeighbor = (r, c) => neighborsOf(r, c).some(([rr, cc]) => chosen.has(kOf(rr, cc)));
+    const canPick = (p) => !chosen.has(kOf(p.r, p.c)) && rowCnt[p.r] < rowCap && colCnt[p.c] < colCap;
+    const take = (p) => { chosen.add(kOf(p.r, p.c)); chosenList.push({ r: p.r, c: p.c }); rowCnt[p.r]++; colCnt[p.c]++; };
 
-    const rot180ok = activeCells.every((p) => activeSet.has(kOf(6 - p.r, 6 - p.c)));
-    const orbitOf = (r, c) => {
-      const out = [];
-      const push = (rr, cc) => {
-        if (!activeSet.has(kOf(rr, cc))) return;
-        if (!out.some((p) => p.r === rr && p.c === cc)) out.push({ r: rr, c: cc });
-      };
-      push(r, c); push(r, 6 - c);
-      if (rot180ok) { push(6 - r, 6 - c); push(6 - r, c); }
-      return out;
-    };
-
-    const coords = [];
-    const seen = new Set();
-    const addUnit = (unit) => {
-      for (const p of unit) {
-        const k = kOf(p.r, p.c);
-        if (seen.has(k) || !activeSet.has(k)) continue;
-        seen.add(k);
-        coords.push({ r: p.r, c: p.c });
-      }
-    };
-
-    // 1) Whole symmetric units from a cute template (deterministic per stage, varies across stages)
-    const template = ICE_SHAPE_TEMPLATES[(n * 3 + Math.floor(n / 7) + tier) % ICE_SHAPE_TEMPLATES.length];
-    for (const unit of template) {
-      if (coords.length >= target) break;
-      const group = new Map();
-      for (const [r, c] of unit) {
-        for (const p of orbitOf(r, c)) group.set(kOf(p.r, p.c), p);
-      }
-      const cells = Array.from(group.values()).filter((p) => !seen.has(kOf(p.r, p.c)));
-      if (cells.length === 0) continue;
-      if (coords.length + cells.length <= target) addUnit(cells);
-    }
-
-    // 2) Symmetric orbit fill around the center when the template ran out
-    if (coords.length < target) {
-      const rest = activeCells
-        .filter((p) => !seen.has(kOf(p.r, p.c)))
-        .map((p) => ({ r: p.r, c: p.c, d: Math.abs(p.r - 3) + Math.abs(p.c - 3) }));
-      const pool = seededShuffle(rest, n * 59 + 7).sort((a, b) => a.d - b.d);
-      for (const p of pool) {
-        if (coords.length >= target) break;
-        if (seen.has(kOf(p.r, p.c))) continue;
-        const orbit = orbitOf(p.r, p.c).filter((q) => !seen.has(kOf(q.r, q.c)));
-        if (orbit.length === 0) continue;
-        if (coords.length + orbit.length <= target) addUnit(orbit);
-      }
-    }
-    // 3) Still short: only add self-symmetric (fixed) cells so symmetry is never broken
-    if (coords.length < target) {
-      for (const p of activeCells) {
-        if (coords.length >= target) break;
-        if (seen.has(kOf(p.r, p.c))) continue;
-        const orbit = orbitOf(p.r, p.c).filter((q) => !seen.has(kOf(q.r, q.c)));
-        if (orbit.length === 1) addUnit(orbit);
+    // 1) Grow from one random seed cell: prefer cells touching existing ice (connected clusters)
+    take(activeCells[Math.floor(rng() * activeCells.length)]);
+    let guard = 0;
+    while (chosenList.length < target && guard++ < 4000) {
+      const frontier = activeCells.filter((p) => canPick(p) && hasChosenNeighbor(p.r, p.c));
+      if (frontier.length > 0) {
+        take(frontier[Math.floor(rng() * frontier.length)]);
+      } else {
+        const pool = activeCells.filter(canPick);
+        if (pool.length === 0) break;
+        take(pool[Math.floor(rng() * pool.length)]);
       }
     }
 
-    // ---- 2-layer hollow crystal ice: symmetric and center-out ----
-    const lvMap = new Map(coords.map((p) => [kOf(p.r, p.c), 1]));
-    const keySet = new Set(coords.map((p) => kOf(p.r, p.c)));
-    const symRot = rot180ok && coords.every((p) => keySet.has(kOf(6 - p.r, 6 - p.c)));
-    const mirrorOf = (p) => {
-      if (symRot) return [6 - p.r, 6 - p.c];
-      if (keySet.has(kOf(p.r, 6 - p.c))) return [p.r, 6 - p.c];
-      if (keySet.has(kOf(6 - p.r, 6 - p.c))) return [6 - p.r, 6 - p.c];
-      if (keySet.has(kOf(6 - p.r, p.c))) return [6 - p.r, p.c];
-      return [p.r, p.c];
-    };
-    const centerFirst = coords.slice().sort((a, b) =>
-      (Math.abs(a.r - 3) + Math.abs(a.c - 3)) - (Math.abs(b.r - 3) + Math.abs(b.c - 3)) ||
-      (a.r - b.r) || (a.c - b.c));
-    const fixed = [];
-    const paired = [];
-    for (const p of centerFirst) {
-      const [mr, mc] = mirrorOf(p);
-      if (mr === p.r && mc === p.c) fixed.push(p); else paired.push(p);
+    // 2) Repair: no ice cell left isolated — swap any lonely cell to one touching the remaining ice
+    if (chosenList.length >= 2) {
+      for (let pass = 0; pass < 30; pass++) {
+        const lonely = chosenList.filter((p) => !hasChosenNeighbor(p.r, p.c));
+        if (lonely.length === 0) break;
+        let moved = false;
+        for (const p of lonely) {
+          // take p out first, then look for a free cell that touches the ice that stays
+          chosen.delete(kOf(p.r, p.c)); rowCnt[p.r]--; colCnt[p.c]--;
+          let candidates = activeCells.filter((q) => canPick(q) && hasChosenNeighbor(q.r, q.c));
+          // balanced row/col caps can block the frontier on small boards — then allow any free neighbour
+          if (candidates.length === 0) candidates = activeCells.filter((q) => !chosen.has(kOf(q.r, q.c)) && hasChosenNeighbor(q.r, q.c));
+          if (candidates.length === 0) {
+            chosen.add(kOf(p.r, p.c)); rowCnt[p.r]++; colCnt[p.c]++; // put it back, try the next lonely cell
+            continue;
+          }
+          const q = candidates[Math.floor(rng() * candidates.length)];
+          const i = chosenList.indexOf(p); if (i >= 0) chosenList.splice(i, 1);
+          take(q); moved = true;
+        }
+        if (!moved) break;
+      }
     }
-    let dblLeft = budget.doubles;
+
+    // 3) 2-layer hollow crystal ice: centre-outward, seeded random tie-break inside each ring
     const layerCap = budgetLayerCap(isBoss, isRest);
-    const maxDoubles = Math.max(0, Math.min(coords.length - 1, layerCap - coords.length, MAX_ICE_DOUBLES));
-    dblLeft = Math.min(dblLeft, maxDoubles);
-    // With no fixed (self-mirrored) cell available, 2-layer ice pairs up — round an odd target up if it still fits the cap
-    if (dblLeft % 2 === 1 && fixed.length === 0 && dblLeft + 1 <= maxDoubles) dblLeft += 1;
-    for (const p of paired) {
-      if (dblLeft < 2) break;
-      const k = kOf(p.r, p.c);
-      const [mr, mc] = mirrorOf(p);
-      const mk = kOf(mr, mc);
-      if (k === mk) continue;
-      if (lvMap.get(k) === 1 && lvMap.get(mk) === 1) {
-        lvMap.set(k, 2); lvMap.set(mk, 2); dblLeft -= 2;
-      }
-    }
-    for (const p of fixed) {
+    let dblLeft = Math.min(budget.doubles, chosenList.length - 1, layerCap - chosenList.length, MAX_ICE_DOUBLES);
+    const keyed = chosenList.map((p) => ({ p, d: Math.abs(p.r - 3) + Math.abs(p.c - 3), k: rng() }));
+    keyed.sort((a, b) => (a.d - b.d) || (a.k - b.k));
+    const dblSet = new Set();
+    for (const item of keyed) {
       if (dblLeft <= 0) break;
-      const k = kOf(p.r, p.c);
-      if (lvMap.get(k) === 1) { lvMap.set(k, 2); dblLeft -= 1; }
+      dblSet.add(kOf(item.p.r, item.p.c));
+      dblLeft -= 1;
     }
-
-    // Final safety cap on total layers (reduces doubles outermost-first, in symmetric pairs)
-    let layers = 0;
-    for (const p of coords) layers += lvMap.get(kOf(p.r, p.c));
-    for (let i = centerFirst.length - 1; i >= 0 && layers > layerCap; i--) {
-      const p = centerFirst[i];
-      const k = kOf(p.r, p.c);
-      if (lvMap.get(k) !== 2) continue;
-      const [mr, mc] = mirrorOf(p);
-      const mk = kOf(mr, mc);
-      if (mk === k) { lvMap.set(k, 1); layers -= 1; }
-      else if (lvMap.get(mk) === 2) { lvMap.set(k, 1); lvMap.set(mk, 1); layers -= 2; }
-    }
-
-    return coords.map((p) => ({ r: p.r, c: p.c, lv: lvMap.get(kOf(p.r, p.c)) }));
-  }
-
-  function budgetLayerCap(isBoss, isRest) {
-    return isBoss ? MAX_ICE_LAYERS : isRest ? 26 : 30;
+    return chosenList.map((p) => ({ r: p.r, c: p.c, lv: dblSet.has(kOf(p.r, p.c)) ? 2 : 1 }));
   }
 
   function getStageConfig(n) {
@@ -2022,6 +2074,17 @@
   const btnBgm = document.getElementById('btnBgm');
   const btnSfx = document.getElementById('btnSfx');
   const btnGuide = document.getElementById('btnGuide');
+  const btnExit = document.getElementById('btnExit');
+  const introOverlay = document.getElementById('introOverlay');
+  const btnIntroStart = document.getElementById('btnIntroStart');
+  const btnIntroStages = document.getElementById('btnIntroStages');
+  const introBtnBgm = document.getElementById('introBtnBgm');
+  const introBtnSfx = document.getElementById('introBtnSfx');
+  const introStageLabel = document.getElementById('introStageLabel');
+  const btnStagesClose = document.getElementById('btnStagesClose');
+  const exitOverlay = document.getElementById('exitOverlay');
+  const btnExitStay = document.getElementById('btnExitStay');
+  const btnExitQuit = document.getElementById('btnExitQuit');
   const guideOverlay = document.getElementById('guideOverlay');
   const btnGuideClose = document.getElementById('btnGuideClose');
   const guideSpawnList = document.getElementById('guideSpawnList');
@@ -2059,6 +2122,22 @@
     b.className = 'char-badge tile ' + BG_CLASSES[i];
     b.innerHTML = svg;
     startCharsEl.appendChild(b);
+  });
+
+  // Intro title screen: cute character line-up (same 5 SVG friends, gently bobbing)
+  const introCharsEl = document.getElementById('introChars');
+  SVGS.forEach((svg, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'intro-char';
+    const b = document.createElement('div');
+    b.className = 'char-badge tile ' + BG_CLASSES[i];
+    b.innerHTML = svg;
+    wrap.appendChild(b);
+    const nm = document.createElement('span');
+    nm.className = 'intro-char-name';
+    nm.textContent = CHAR_NAMES[i];
+    wrap.appendChild(nm);
+    introCharsEl.appendChild(wrap);
   });
 
   // ---- Audio Engine: Warm Cozy SFX (master bus + soft limiter) + Looping Upbeat Boom-Bap BGM (melody + bass only) ----
@@ -2386,6 +2465,12 @@
   let goalCardTimer = null;
   let goalCardOpen = false;
   let stageRunId = 0;
+  // v8: intro (title) screen vs game screen, exit-confirm modal, back-button trap
+  let screenMode = 'intro'; // 'intro' | 'game'
+  let exitOpen = false;
+  let historyArmed = false;
+  let stageMenuReturn = null; // where the stage-select overlay should go back to: 'intro' | 'game'
+  let spawnBagState = {};
   let tileLayerEl = null;
   let iceLayerEl = null;
   let hintLayerEl = null;
@@ -2435,6 +2520,14 @@
     btnBgm.textContent = bgmOff ? 'BGM ✕' : 'BGM ♪';
     btnSfx.classList.toggle('off', sfxOff);
     btnSfx.textContent = sfxOff ? '🔇' : '🔊';
+    if (introBtnBgm) {
+      introBtnBgm.classList.toggle('off', bgmOff);
+      introBtnBgm.textContent = bgmOff ? 'BGM ✕' : 'BGM ♪';
+    }
+    if (introBtnSfx) {
+      introBtnSfx.classList.toggle('off', sfxOff);
+      introBtnSfx.textContent = sfxOff ? '🔇' : '🔊';
+    }
   }
 
   function syncItemTray() {
@@ -2860,10 +2953,9 @@
           if (nr >= SIZE || nc >= SIZE) continue;
           const B = grid[nr][nc];
           if (!B) continue;
-          // Any two adjacent special items can be combined directly!
-          if (A.special && B.special) return [{ r, c }, { r: nr, c: nc }];
-          // Rainbow LP / Tornado / Bomb can always activate with a neighbor
-          if (A.special === 'rainbow' || A.special === 'tornado' || A.special === 'bomb' || B.special === 'rainbow' || B.special === 'tornado' || B.special === 'bomb') return [{ r, c }, { r: nr, c: nc }];
+          // v8: ANY special item (줄팡 h/v · 폭탄 · 무지개 LP · 회오리) can be swapped with a neighbour and activates right away —
+          // two specials combine into one of the 12 combos, special + normal fires the special.
+          if (A.special || B.special) return [{ r, c }, { r: nr, c: nc }];
           swapRaw(r, c, nr, nc);
           const ok = findMatches().length > 0;
           swapRaw(r, c, nr, nc);
@@ -2917,11 +3009,11 @@
     for (let i = 0; i < slots.length; i++) grid[slots[i].r][slots[i].c] = tiles[i];
   }
 
-  // At least one valid move? (3+ match swap, adjacent specials, rainbow/tornado/bomb + neighbor, or standalone tornado/bomb tap)
+  // At least one valid move? (3+ match swap, adjacent specials, or ANY special item — every special can be tapped solo or swapped with a neighbour)
   function hasAnyValidMove() {
     for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
       const cell = grid[r] && grid[r][c];
-      if (isActive(r, c) && cell && (cell.special === 'tornado' || cell.special === 'bomb')) return true;
+      if (isActive(r, c) && cell && cell.special) return true;
     }
     return findPossibleMove() !== null;
   }
@@ -3180,7 +3272,7 @@
     comboBanner.className = 'combo-banner show';
   }
 
-  // ---- Idle hint: show a valid swap pair (or a tappable tornado) after 4.5s of no input ----
+  // ---- Idle hint: show a valid swap pair (or a tappable special item) after 4.5s of no input ----
   function clearHintTimer() {
     if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
   }
@@ -3206,10 +3298,12 @@
     const B = grid[r2] && grid[r2][c2];
     if (!A || !B) return null;
     const aSp = A.special, bSp = B.special;
+    const kindName = (sp) => (sp === 'h' || sp === 'v') ? 'line' : sp;
+    const soloScore = (sp) => sp === 'rainbow' ? 90 : sp === 'tornado' ? 85 : sp === 'bomb' ? 80 : 75;
     if (aSp && bSp) return { kind: 'combo', score: 100 };
-    if (aSp === 'rainbow' || bSp === 'rainbow') return { kind: 'rainbow', score: 90 };
-    if (aSp === 'tornado' || bSp === 'tornado') return { kind: 'tornado', score: 85 };
-    if (aSp === 'bomb' || bSp === 'bomb') return { kind: 'bomb', score: 80 };
+    // v8: every special item is a valid move with any neighbour (swap → instant activation)
+    if (aSp) return { kind: kindName(aSp), score: soloScore(aSp) };
+    if (bSp) return { kind: kindName(bSp), score: soloScore(bSp) };
     swapRaw(r1, c1, r2, c2);
     const runs = findMatches();
     swapRaw(r1, c1, r2, c2);
@@ -3244,11 +3338,12 @@
       }
     }
     if (best) return best;
-    // No swap creates a match: a standalone tornado or bomb tile can be tapped to clear
+    // No swap available: ANY special item on the board can simply be tapped to fire in place
     for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
       const cell = grid[r] && grid[r][c];
-      if (isActive(r, c) && cell && (cell.special === 'tornado' || cell.special === 'bomb')) {
-        return { kind: cell.special === 'tornado' ? 'tap-tornado' : 'tap-bomb', score: 80, cells: [{ r, c }] };
+      if (isActive(r, c) && cell && cell.special) {
+        const kind = (cell.special === 'h' || cell.special === 'v') ? 'line' : cell.special;
+        return { kind: 'tap-' + kind, score: 80, cells: [{ r, c }] };
       }
     }
     return null;
@@ -3541,6 +3636,32 @@
     return out;
   }
 
+  // ---- v8 special-item spawn balance: shuffled draw-bags so every item shows up often (no bomb-flood) ----
+  // Each bag is reshuffled every time it empties → the mix stays close to these ratios over play.
+  const SPAWN_BAGS = {
+    // L/T crossing (5+ cells): bomb 40% · tornado 35% · rainbow 25%
+    cross: ['bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'rainbow', 'rainbow', 'rainbow', 'rainbow', 'rainbow'],
+    // 2×2 square cluster: line 40% (h/v) · tornado 30% · bomb 30%
+    square: ['line', 'line', 'line', 'line', 'tornado', 'tornado', 'tornado', 'bomb', 'bomb', 'bomb'],
+    // big cluster (6+ cells): tornado / rainbow only
+    bigCluster: ['tornado', 'rainbow'],
+    // straight 6+ line: tornado 2 : rainbow 1
+    longLine: ['tornado', 'tornado', 'rainbow']
+  };
+  function drawSpawnBag(name) {
+    let bag = spawnBagState[name];
+    if (!bag || bag.length === 0) {
+      bag = SPAWN_BAGS[name].slice();
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = bag[i]; bag[i] = bag[j]; bag[j] = t;
+      }
+    }
+    const v = bag.pop();
+    spawnBagState[name] = bag;
+    return v;
+  }
+
   // Expand any special tiles that are caught in a cleared set (chain reactions, guarded by visited set).
   function expandBlastSeeds(seedCells) {
     const hit = new Map();
@@ -3690,17 +3811,33 @@
         saveItems();
         return rk === 'hammer' ? '🔨망치' : rk === 'shuffle' ? '🔀섞기' : '➕5이동';
       };
+      // v8: one place that turns a bag draw into the matching special tile + popup
+      const spawnSpecial = (anchor, type, pick) => {
+        if (pick === 'bomb') {
+          if (addSpawn(anchor, type, 'bomb')) showPopup(anchor.r, anchor.c, '💣 폭탄 생성!', '#9c5200');
+        } else if (pick === 'tornado') {
+          if (addSpawn(anchor, -1, 'tornado')) {
+            const rName = grantTrayItem();
+            showPopup(anchor.r, anchor.c, `🌪️ 회오리! ${rName}+1`, '#0b7a74');
+          }
+        } else if (pick === 'rainbow') {
+          if (addSpawn(anchor, -1, 'rainbow')) showPopup(anchor.r, anchor.c, '🌈 무지개 LP!', '#9c5200');
+        } else if (pick === 'line') {
+          const dir = Math.random() < 0.5 ? 'h' : 'v';
+          if (addSpawn(anchor, type >= 0 ? type : 0, dir)) {
+            showPopup(anchor.r, anchor.c, dir === 'h' ? '↔ 줄팡 생성!' : '↕ 줄팡 생성!', '#0b7a74');
+          }
+        }
+      };
 
-      // 1) L / T shape (5+ crossing lines) -> 3x3 bomb
+      // 1) L / T shape (5+ crossing lines) -> balanced draw-bag: bomb 40% · tornado 35% · rainbow 25%
       lineCount.forEach((info) => {
         if (info.h && info.v) {
-          if (addSpawn({ r: info.r, c: info.c }, info.type, 'bomb')) {
-            showPopup(info.r, info.c, '💣 폭탄 생성!', '#9c5200');
-          }
+          spawnSpecial({ r: info.r, c: info.c }, info.type, drawSpawnBag('cross'));
         }
       });
 
-      // 2) 2x2 square clusters -> bomb; big cluster (6+ cells) -> tornado
+      // 2) 2x2 square clusters: 6+ cells -> tornado / rainbow; 2×2 -> line / tornado / bomb (draw-bag)
       const squareRuns = runs.filter((r) => r.kind === 'square');
       const clusters = [];
       for (const sq of squareRuns) {
@@ -3715,31 +3852,22 @@
         }
       }
       for (const cl of clusters) {
+        const anchor = pickAnchorCell(cl.cells, usedAnchors, spawnHints);
         if (cl.cells.length >= 6) {
-          const anchor = pickAnchorCell(cl.cells, usedAnchors, spawnHints);
-          if (addSpawn(anchor, -1, 'tornado')) {
-            const rName = grantTrayItem();
-            showPopup(anchor.r, anchor.c, `🌪️ 회오리! ${rName}+1`, '#0b7a74');
-          }
+          spawnSpecial(anchor, -1, drawSpawnBag('bigCluster')); // tornado / rainbow only
         } else {
-          const anchor = pickAnchorCell(cl.cells, usedAnchors, spawnHints);
-          if (addSpawn(anchor, cl.type, 'bomb')) {
-            showPopup(anchor.r, anchor.c, '💣 폭탄 생성!', '#9c5200');
-          }
+          spawnSpecial(anchor, cl.type, drawSpawnBag('square')); // line / tornado / bomb
         }
       }
 
-      // 3) Straight lines: 6+ -> tornado, 5 -> rainbow LP, 4 -> line (h/v)
+      // 3) Straight lines: 6+ -> tornado/rainbow bag · 5 -> rainbow · 4 -> line (h/v) — always reliable
       for (const run of runs) {
         if (run.kind !== 'line') continue;
         const inCross = run.cells.some((p) => { const li = lineCount.get(keyOf(p.r, p.c)); return li && li.h && li.v; });
         if (inCross) continue;
         if (run.cells.length >= 6) {
           const anchor = pickAnchorCell(run.cells, usedAnchors, spawnHints);
-          if (addSpawn(anchor, -1, 'tornado')) {
-            const rName = grantTrayItem();
-            showPopup(anchor.r, anchor.c, `🌪️ 회오리! ${rName}+1`, '#0b7a74');
-          }
+          spawnSpecial(anchor, -1, drawSpawnBag('longLine')); // tornado 2 : rainbow 1
         } else if (run.cells.length === 5) {
           const centerCell = run.cells[Math.floor(run.cells.length / 2)];
           const anchor = pickAnchorCell([centerCell, ...run.cells], usedAnchors, spawnHints);
@@ -4357,6 +4485,77 @@
     await executeCombo(combo.center, combo.seeds, combo.meta);
   }
 
+  // v8: generic solo activation plan for ANY special item —
+  // 줄팡 h → whole row · 줄팡 v → whole column · 폭탄 → 3×3 · 무지개 LP → most common character wiped (ice included)
+  // · 회오리 → 3×3 + 5 ice/mission targets. Used by a plain tap AND by swapping with a normal tile.
+  function buildSoloCombo(r, c) {
+    const t = grid[r] && grid[r][c];
+    if (!t || !t.special) return null;
+    const sp = t.special;
+    if (sp === 'bomb') return buildBombSoloCombo(r, c);
+    const seeds = [];
+    const push = (rr, cc) => { if (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && isActive(rr, cc) && grid[rr][cc]) seeds.push({ r: rr, c: cc }); };
+    if (sp === 'h') {
+      grid[r][c].special = null;
+      for (let c2 = 0; c2 < SIZE; c2++) push(r, c2);
+      return { center: { r, c }, seeds, meta: {
+        name: '↔ 가로 줄팡!', color: '#4a3fd0', points: 55, bonus: 100, sparkColor: '#9ecbff',
+        sfx: () => sfxLaser(), buzz: HAPTIC.line, shakeBig: false,
+        beams: [{ type: 'h', r, c }]
+      } };
+    }
+    if (sp === 'v') {
+      grid[r][c].special = null;
+      for (let r2 = 0; r2 < SIZE; r2++) push(r2, c);
+      return { center: { r, c }, seeds, meta: {
+        name: '↕ 세로 줄팡!', color: '#4a3fd0', points: 55, bonus: 100, sparkColor: '#9ecbff',
+        sfx: () => sfxLaser(), buzz: HAPTIC.line, shakeBig: false,
+        beams: [{ type: 'v', r, c }]
+      } };
+    }
+    if (sp === 'rainbow') {
+      const rt = pickMostCommonType();
+      grid[r][c].special = null;
+      push(r, c);
+      if (rt >= 0) {
+        for (let rr = 0; rr < SIZE; rr++) for (let cc = 0; cc < SIZE; cc++) {
+          if (isActive(rr, cc) && grid[rr][cc] && grid[rr][cc].type === rt) push(rr, cc);
+        }
+      }
+      return { center: { r, c }, seeds, meta: {
+        name: `🌈 ${CHAR_NAMES[rt] || ''} 싹쓸이!`, color: '#7c3aed', points: 55, bonus: 200, sparkColor: '#5de0d0',
+        sfx: () => sfxRainbow(), buzz: HAPTIC.rainbow
+      } };
+    }
+    if (sp === 'tornado') {
+      grid[r][c].special = null;
+      push(r, c);
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) push(r + dr, c + dc);
+      const ex = new Set(seeds.map((p) => keyOf(p.r, p.c)));
+      pickTargetedTiles(5, ex).forEach((p) => push(p.r, p.c));
+      return { center: { r, c }, seeds, meta: {
+        name: '🌪️ 미니 회오리!', color: '#0b7a74', points: 55, bonus: 150, sparkColor: '#a7ecff',
+        sfx: () => sfxWhoosh(), swirls: 1, shakeBig: false, buzz: HAPTIC.tornado
+      } };
+    }
+    return null;
+  }
+
+  // v8: tap any special item (or micro-drag it) → it fires right where it is
+  async function activateSpecialSolo(r, c) {
+    if (!playing || busy || finishing) return;
+    const t = grid[r] && grid[r][c];
+    if (!t || !t.special) return;
+    if (t.special === 'tornado') return activateTornadoSolo(r, c);
+    if (t.special === 'bomb') return activateBombSolo(r, c);
+    busy = true;
+    clearHints();
+    clearHintTimer();
+    const combo = buildSoloCombo(r, c);
+    if (!combo) { busy = false; resetHintTimer(); return; }
+    await executeCombo(combo.center, combo.seeds, combo.meta);
+  }
+
   async function useHammerAt(r, c) {
     if (!playing || busy || finishing || items.hammer <= 0 || !isActive(r, c)) return;
     busy = true;
@@ -4448,15 +4647,17 @@
       }
     }
 
-    // ---- Bomb + normal tile: swap it in, then detonate at its destination cell (never bounces back) ----
-    if ((aSp === 'bomb' && !bSp) || (bSp === 'bomb' && !aSp)) {
-      const dest = aSp === 'bomb' ? { r: r2, c: c2 } : { r: r1, c: c1 };
+    // ---- v8: ANY special (줄팡 h/v · 폭탄) + normal tile: move it in, then fire it at its destination cell (never bounces back) ----
+    if ((aSp && !bSp) || (bSp && !aSp)) {
+      const dest = aSp ? { r: r2, c: c2 } : { r: r1, c: c1 };
       swapRaw(r1, c1, r2, c2);
       animateSwapPair(r1, c1, r2, c2, 130);
       await wait(140);
-      const combo = buildBombSoloCombo(dest.r, dest.c);
-      await executeCombo(combo.center, combo.seeds, combo.meta);
-      return;
+      const combo = buildSoloCombo(dest.r, dest.c);
+      if (combo) {
+        await executeCombo(combo.center, combo.seeds, combo.meta);
+        return;
+      }
     }
 
     swapRaw(r1, c1, r2, c2);
@@ -4608,8 +4809,7 @@
     if (!wasTap && neighbor) { commitSwap(r, c, neighbor.r, neighbor.c); return; }
     if (wasTap && playing && !busy) {
       const t = grid[r] && grid[r][c];
-      if (t && t.special === 'tornado') { activateTornadoSolo(r, c); return; }
-      if (t && t.special === 'bomb') { activateBombSolo(r, c); return; }
+      if (t && t.special) { activateSpecialSolo(r, c); return; }
       resetHintTimer();
     }
   }
@@ -4676,10 +4876,10 @@
     if (guideMissionList) guideMissionList.innerHTML = missionRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
     const spawnRows = [
-      { cls: 'g-line', ico: `<span class="guide-ico g-line">${LINE_SVG}</span>`, text: '<b>줄팡 (↔/↕)</b> — 가로·세로 <b>4개</b> 맞추기<br>한 줄을 통째로 썰어버려요!' },
+      { cls: 'g-line', ico: `<span class="guide-ico g-line">${LINE_SVG}</span>`, text: '<b>줄팡 (↔/↕)</b> — 가로·세로 <b>4개</b> 맞추기<br>한 줄을 통째로 썰어버려요! (톡 누르거나 밀어도 즉시 발동!)' },
       { cls: 'g-bomb', ico: `<span class="guide-ico g-bomb">${BOMB_SVG}</span>`, text: '<b>폭탄</b> — <b>L/T 교차</b>(5개+) 또는 <b>2×2</b><br>주변 3×3을 폭발시켜요! (톡 누르거나 밀어도 즉시 3×3 폭발!)' },
-      { cls: 'g-rainbow', ico: `<span class="guide-ico g-rainbow">${RAINBOW_SVG}</span>`, text: '<b>무지개 LP</b> — 일직선 <b>5개</b><br>캐릭터와 겹치면 그 캐릭터 싹쓸이!' },
-      { cls: 'g-tornado', ico: `<span class="guide-ico g-tornado">${TORNADO_SVG}</span>`, text: '<b>회오리</b> — 일직선 <b>6개+</b> / 2×2+ 큰 덩어리<br>혼자 탭해도 3×3 + 얼음 5칸을 빨아들여요!' }
+      { cls: 'g-rainbow', ico: `<span class="guide-ico g-rainbow">${RAINBOW_SVG}</span>`, text: '<b>무지개 LP</b> — 일직선 <b>5개</b><br>캐릭터와 겹치면 그 캐릭터 싹쓸이! 톡 누르면 보드에 가장 많은 캐릭터를 싹쓸이!' },
+      { cls: 'g-tornado', ico: `<span class="guide-ico g-tornado">${TORNADO_SVG}</span>`, text: '<b>회오리</b> — 일직선 <b>6개+</b> / 큰 덩어리<br>톡 누르거나 밀면 3×3 + 얼음 5칸을 빨아들여요!' }
     ];
     guideSpawnList.innerHTML = spawnRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
@@ -4736,8 +4936,116 @@
     guideWasPlaying = false;
   }
 
+  // ---- v8: Intro (title) screen · exit confirm · back-button trap ----
+  function refreshIntro() {
+    if (introStageLabel) introStageLabel.textContent = `${Math.max(1, unlockedStage)}단계`;
+    syncAudioButtons();
+  }
+
+  function hideIntroNow() {
+    if (!introOverlay) return;
+    introOverlay.classList.remove('leaving');
+    introOverlay.classList.add('hidden');
+  }
+
+  // Show the title screen (intro). Music is stopped here; START starts it again.
+  function showIntro(opts = {}) {
+    screenMode = 'intro';
+    playing = false;
+    busy = false;
+    finishing = false;
+    hammerArmed = false;
+    exitOpen = false;
+    clearHintTimer();
+    clearHints();
+    hideShuffleBanner();
+    hideStageGoal(true);
+    comboBanner.className = 'combo-banner';
+    if (opts.stopMusic !== false) stopBgmLoop();
+    if (exitOverlay) exitOverlay.classList.add('hidden');
+    startOverlay.classList.add('hidden');
+    resultOverlay.classList.add('hidden');
+    guideOverlay.classList.add('hidden');
+    if (introOverlay) introOverlay.classList.remove('hidden', 'leaving');
+    refreshIntro();
+  }
+
+  function enterGameScreen() {
+    screenMode = 'game';
+    if (introOverlay && !introOverlay.classList.contains('hidden') && !introOverlay.classList.contains('leaving')) hideIntroNow();
+    if (exitOverlay) exitOverlay.classList.add('hidden');
+    exitOpen = false;
+    armBackTrap();
+  }
+
+  // START button: this tap is the first user gesture → unlock WebAudio, start the BGM (melody + bass),
+  // fade the intro away and open the game at the saved progress stage (or stage 1).
+  function enterGameFromIntro() {
+    if (screenMode === 'game') return;
+    try { ensureAC(); } catch (_) {}
+    screenMode = 'game';
+    if (exitOverlay) exitOverlay.classList.add('hidden');
+    exitOpen = false;
+    armBackTrap();
+    if (!bgmOff) startBgmLoop();
+    if (introOverlay) {
+      introOverlay.classList.add('leaving');
+      setTimeout(() => { if (screenMode === 'game') hideIntroNow(); }, 260);
+    }
+    playTone(660, 0.09, 'triangle', 0.08, 880);
+    startStage(unlockedStage);
+  }
+
+  function openExitConfirm() {
+    if (screenMode !== 'game' || exitOpen) return;
+    exitOpen = true;
+    exitOverlay.classList.remove('hidden');
+    playTone(392, 0.08, 'triangle', 0.06);
+  }
+
+  function closeExitConfirm() {
+    exitOpen = false;
+    exitOverlay.classList.add('hidden');
+  }
+
+  function quitToIntro(tryNativeExit) {
+    // 종료: back to the intro screen with the BGM stopped; the game stops cleanly (saved progress keys stay as they are).
+    stopBgmLoop();
+    stageRunId++;
+    cancelBonusFinale();
+    showIntro({ stopMusic: false });
+    if (tryNativeExit) {
+      try {
+        if (window.navigator && window.navigator.app && typeof window.navigator.app.exitApp === 'function') {
+          window.navigator.app.exitApp();
+        }
+      } catch (_) {}
+    }
+  }
+
+  // History trap so the browser / WebView back button asks "종료할까요?" instead of leaving immediately.
+  function armBackTrap() {
+    if (historyArmed) return;
+    try {
+      if (window.history && typeof window.history.pushState === 'function') {
+        window.history.pushState({ picklePang: 'game' }, '');
+        historyArmed = true;
+      }
+    } catch (_) {}
+  }
+  function disarmBackTrap() { historyArmed = false; }
+
+  function onBackRequest() {
+    if (screenMode !== 'game') return;
+    if (!exitOpen) openExitConfirm();
+    try {
+      if (window.history && typeof window.history.pushState === 'function') window.history.pushState({ picklePang: 'game' }, '');
+    } catch (_) {}
+  }
+
   // ---- Controls ----
   async function startStage(n) {
+    enterGameScreen();
     const runId = ++stageRunId;
     cancelBonusFinale();
     startBgmLoop();
@@ -4779,6 +5087,7 @@
   btnGuideClose.addEventListener('click', closeGuide);
   guideOverlay.addEventListener('click', (e) => { if (e.target === guideOverlay) closeGuide(); });
   btnStages.addEventListener('click', () => {
+    stageMenuReturn = 'game';
     stageRunId++;
     cancelBonusFinale();
     playing = false;
@@ -4793,6 +5102,7 @@
     startOverlay.classList.remove('hidden');
   });
   btnResStages.addEventListener('click', () => {
+    stageMenuReturn = 'intro';
     stageRunId++;
     cancelBonusFinale();
     playing = false;
@@ -4804,6 +5114,18 @@
     resultOverlay.classList.add('hidden');
     renderStageMenu();
     startOverlay.classList.remove('hidden');
+  });
+  btnStagesClose.addEventListener('click', () => {
+    startOverlay.classList.add('hidden');
+    const back = stageMenuReturn;
+    stageMenuReturn = null;
+    if (back === 'game' && screenMode === 'game' && grid && grid.length && stageCfg) {
+      playing = true;
+      busy = false;
+      resetHintTimer();
+      return;
+    }
+    if (screenMode === 'game') showIntro();
   });
   btnResNext.addEventListener('click', () => {
     startStage(btnResNext.dataset.action === 'next' ? stageCfg.stage + 1 : stageCfg.stage);
@@ -4869,6 +5191,45 @@
     if (!sfxOff) playTone(523, 0.08, 'triangle', 0.08, 659);
   });
 
+  // ---- v8: Intro / exit-confirm listeners ----
+  btnIntroStart.addEventListener('click', enterGameFromIntro);
+  btnIntroStages.addEventListener('click', () => {
+    stageMenuReturn = 'intro';
+    renderStageMenu();
+    startOverlay.classList.remove('hidden');
+  });
+  introBtnBgm.addEventListener('click', () => {
+    bgmOff = !bgmOff;
+    setVal(KEYS.bgmOff, bgmOff ? '1' : '0');
+    if (bgmOff) stopBgmLoop();
+    else { try { ensureAC(); } catch (_) {} startBgmLoop(); }
+    syncAudioButtons();
+  });
+  introBtnSfx.addEventListener('click', () => {
+    sfxOff = !sfxOff;
+    setVal(KEYS.sfxOff, sfxOff ? '1' : '0');
+    syncAudioButtons();
+    if (!sfxOff) playTone(523, 0.08, 'triangle', 0.08, 659);
+  });
+  btnExit.addEventListener('click', () => { if (screenMode === 'game') openExitConfirm(); });
+  btnExitStay.addEventListener('click', () => {
+    closeExitConfirm();
+    if (screenMode === 'game') resetHintTimer();
+  });
+  btnExitQuit.addEventListener('click', () => {
+    closeExitConfirm();
+    quitToIntro(true);
+  });
+  exitOverlay.addEventListener('click', (e) => { if (e.target === exitOverlay) btnExitStay.click(); });
+
+  // Browser / WebView back button → "종료할까요?" instead of leaving straight away
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('popstate', () => { onBackRequest(); });
+  }
+  if (document && typeof document.addEventListener === 'function') {
+    document.addEventListener('backbutton', (e) => { if (e && e.preventDefault) e.preventDefault(); onBackRequest(); }, false);
+  }
+
   // Keep tile/ice layers aligned when the viewport rotates or resizes
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('resize', () => {
@@ -4892,6 +5253,7 @@
   renderBoardFresh(false);
   renderStageMenu();
   syncHud();
+  showIntro();
 })();
 </script>
 </body>
