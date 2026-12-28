@@ -5099,6 +5099,31 @@
     armBackTrap();
   }
 
+  // ---- v6 (Android standalone app): native back entry point ----
+  // MainActivity.java (OnBackPressedCallback) calls window.__pickleHandleBack() for every hardware back
+  // press / back gesture, because the Android WebView never hands that press to popstate.
+  // Returns true when the page handled the press (confirm shown / closed, a modal closed) and false on the
+  // plain intro (title) screen so the native side closes the app.
+  window.__pickleHandleBack = function () {
+    if (screenMode === 'game') {
+      if (exitOpen) {
+        // confirm already up → same as 계속하기: close it and stay in the game
+        closeExitConfirm();
+        resetHintTimer();
+        return true;
+      }
+      closeSubModalsForBack();
+      if (screenMode !== 'game') return true;
+      openExitConfirm();
+      armBackTrap();
+      return true;
+    }
+    // intro (title) screen: close an open stage-select / guide modal first, otherwise let the app close
+    if (guideOverlay && !guideOverlay.classList.contains('hidden')) { closeGuide(); return true; }
+    if (startOverlay && !startOverlay.classList.contains('hidden')) { btnStagesClose.click(); return true; }
+    return false;
+  };
+
   // ---- Controls ----
   async function startStage(n) {
     enterGameScreen();
@@ -5275,6 +5300,10 @@
   btnExitQuit.addEventListener('click', () => {
     closeExitConfirm();
     quitToIntro(true);
+    // v6: standalone Android app — finish the activity through the bridge registered in MainActivity.java
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.exitApp === 'function') window.AndroidBridge.exitApp();
+    } catch (_) {}
   });
   exitOverlay.addEventListener('click', (e) => { if (e.target === exitOverlay) btnExitStay.click(); });
 
