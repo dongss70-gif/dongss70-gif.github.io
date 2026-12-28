@@ -32,7 +32,7 @@
    * 2. Wooden board-game table (walnut frame, felt green mat, carved tokens)
    * 3. Candy bakery tray (pastel pink metal sheet, sugar-dusted biscuits)
    * Chosen: #1 Cozy midnight arcade puzzle mat.
-   * v3: richer SFX (background ticking loop removed), higher difficulty (ice tiles + tighter moves), 3x3 square bomb (L/T & 2x2 matches),
+   * v3: BGM (melody + bass only, clock-tick percussion removed) + richer SFX, higher difficulty (ice tiles + tighter moves), 3x3 square bomb (L/T & 2x2 matches),
    * and a persistent item tray (Hammer / Shuffle / +5 Moves) earned on stage clears.
    */
 
@@ -1357,6 +1357,7 @@
     </div>
     <div class="top-btns">
       <button class="icon-btn" id="btnStages" type="button">단계</button>
+      <button class="icon-btn" id="btnBgm" type="button" aria-label="배경음악">BGM</button>
       <button class="icon-btn" id="btnSfx" type="button" aria-label="효과음">🔊</button>
       <button class="icon-btn small" id="btnGuide" type="button" aria-label="아이템 가이드">가이드</button>
     </div>
@@ -1471,6 +1472,7 @@
     unlocked: 'pickle_pang_unlocked',
     starsPrefix: 'pickle_pang_star_',
     sfxOff: 'pickle_pang_sfx_off',
+    bgmOff: 'pickle_pang_bgm_off',
     hammer: 'pickle_pang_item_hammer',
     shuffle: 'pickle_pang_item_shuffle',
     plus5: 'pickle_pang_item_plus5'
@@ -1494,6 +1496,7 @@
 
   let unlockedStage = Math.max(1, getInt(KEYS.unlocked, 1));
   let sfxOff = getStr(KEYS.sfxOff, '0') === '1';
+  let bgmOff = getStr(KEYS.bgmOff, '0') === '1';
   let items = {
     hammer: getInt(KEYS.hammer, 3),
     shuffle: getInt(KEYS.shuffle, 2),
@@ -2016,6 +2019,7 @@
   const comboBanner = document.getElementById('comboBanner');
   const shuffleBanner = document.getElementById('shuffleBanner');
   const btnStages = document.getElementById('btnStages');
+  const btnBgm = document.getElementById('btnBgm');
   const btnSfx = document.getElementById('btnSfx');
   const btnGuide = document.getElementById('btnGuide');
   const guideOverlay = document.getElementById('guideOverlay');
@@ -2057,13 +2061,16 @@
     startCharsEl.appendChild(b);
   });
 
-  // ---- Audio Engine: Warm Cozy SFX only (master bus + soft limiter) — background ticking loop removed ----
+  // ---- Audio Engine: Warm Cozy SFX (master bus + soft limiter) + Looping Upbeat Boom-Bap BGM (melody + bass only) ----
   // Every sound goes: node -> gain -> masterGain (0.6) -> DynamicsCompressorNode limiter -> destination.
   // That guarantees zero clipping/cracking even when 10+ tiles, combos and bonus bursts fire at once.
   const AudioCtx = window.AudioContext || window.webkitAudioContext || null;
   let ac = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
   let masterGain = null;
   let masterLimiter = null;
+  let bgmBus = null;
   let lastMatchAt = -1e9;
 
   const MASTER_LEVEL = 0.6;
@@ -2091,6 +2098,11 @@
         } else {
           masterGain.connect(ac.destination);
         }
+      }
+      if (!bgmBus) {
+        bgmBus = ac.createGain();
+        bgmBus.gain.value = 1.5;
+        bgmBus.connect(masterGain);
       }
       return ac;
     } catch (_) { return null; }
@@ -2324,6 +2336,38 @@
     playTone(1567.98, 0.12, 'sine', 0.04, null, 0.33);
   };
 
+  // Cozy catchy 102 BPM chiptune-arcade groove loop (routed through the same master limiter)
+  // Melody + warm bass ONLY: the per-step hi-hat / snare / kick percussion (the clock-tick sound) is gone.
+  const MELODY = [261.6, 0, 329.6, 0, 392.0, 0, 329.6, 293.7, 261.6, 0, 349.2, 0, 440.0, 0, 392.0, 0];
+  const BASS = [130.8, 0, 130.8, 0, 146.8, 0, 110.0, 0, 130.8, 0, 130.8, 0, 174.6, 0, 196.0, 0];
+
+  function bgmTick() {
+    if (bgmOff) return;
+    const c = ensureAC();
+    if (!c || c.state !== 'running' || !bgmBus) return;
+    const idx = bgmStep % 16;
+
+    // Warm bass note (triangle, soft 6ms attack ramp)
+    const bf = BASS[idx];
+    if (bf > 0) playToneOn(bgmBus, bf, 0.24, 'triangle', 0.055);
+
+    // Playful marimba-like lead (sine, soft 6ms attack ramp)
+    const mf = MELODY[idx];
+    if (mf > 0) playToneOn(bgmBus, mf * 2, 0.18, 'sine', 0.028);
+
+    bgmStep += 1;
+  }
+
+  function startBgmLoop() {
+    if (bgmTimer || bgmOff) return;
+    ensureAC();
+    bgmTimer = setInterval(bgmTick, 148);
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+  }
+
   // ---- Game State ----
   let stageCfg = getStageConfig(unlockedStage);
   let ice = []; // 7x7 array of 0 | 1 | 2 (hollow crystal ice edge frames)
@@ -2387,6 +2431,8 @@
   }
 
   function syncAudioButtons() {
+    btnBgm.classList.toggle('off', bgmOff);
+    btnBgm.textContent = bgmOff ? 'BGM ✕' : 'BGM ♪';
     btnSfx.classList.toggle('off', sfxOff);
     btnSfx.textContent = sfxOff ? '🔇' : '🔊';
   }
@@ -4466,6 +4512,7 @@
 
   boardEl.addEventListener('pointerdown', (e) => {
     if (!playing || busy) return;
+    startBgmLoop();
     const hit = getCellFromPoint(e.clientX, e.clientY);
     if (!hit || !isActive(hit.r, hit.c)) return;
     // Touching the board clears any idle hint at once and restarts the idle timer
@@ -4693,6 +4740,7 @@
   async function startStage(n) {
     const runId = ++stageRunId;
     cancelBonusFinale();
+    startBgmLoop();
     clearHintTimer();
     clearHints();
     hideShuffleBanner();
@@ -4763,6 +4811,7 @@
 
   itemHammer.addEventListener('click', () => {
     if (!playing || busy || finishing || items.hammer <= 0) return;
+    startBgmLoop();
     hammerArmed = !hammerArmed;
     syncItemTray();
     playTone(hammerArmed ? 520 : 340, 0.08, 'triangle', 0.07);
@@ -4771,6 +4820,7 @@
   itemShuffle.addEventListener('click', async () => {
     if (!playing || busy || finishing || items.shuffle <= 0) return;
     const runId = stageRunId;
+    startBgmLoop();
     hammerArmed = false;
     items.shuffle -= 1;
     saveItems();
@@ -4792,6 +4842,7 @@
   });
   itemMoves.addEventListener('click', () => {
     if (!playing || busy || finishing || items.plus5 <= 0) return;
+    startBgmLoop();
     clearHints();
     clearHintTimer();
     hammerArmed = false;
@@ -4805,6 +4856,12 @@
     else resetHintTimer();
   });
 
+  btnBgm.addEventListener('click', () => {
+    bgmOff = !bgmOff;
+    setVal(KEYS.bgmOff, bgmOff ? '1' : '0');
+    if (bgmOff) stopBgmLoop(); else startBgmLoop();
+    syncAudioButtons();
+  });
   btnSfx.addEventListener('click', () => {
     sfxOff = !sfxOff;
     setVal(KEYS.sfxOff, sfxOff ? '1' : '0');
