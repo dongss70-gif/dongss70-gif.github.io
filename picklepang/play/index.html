@@ -40,6 +40,9 @@
    * 2×2 square → bomb, L/T cross of 5 → tornado, straight 5+ or connected 6+ group → rainbow LP.
    * v10: 줄팡 방향 = 플레이어가 민(스왑) 방향 — 좌우로 밀면 ↔ / 위아래로 밀면 ↕ (연쇄 매치는 깬 방향으로 폴백),
    * 뒤로가기 1회에 즉시 "나가시겠어요?" 확인 모달(history 가드 + backbutton/Capacitor 브리지).
+   * v11: 안드로이드 네이티브 뒤로가기(window.__pickleHandleBack + AndroidBridge.exitApp).
+   * v12 (Android v7): 1~100단계는 100% 그대로 두고, 101+ 후반 일반판·25단계 보스판만 2겹 얼음 비중을 조금 올리고
+   * 이동 수를 1~2회 살짝 조임 · 1~100 첫 클리어에는 보너스 타임(랜덤 아이템 +1, 10단계마다 슈퍼 보너스 +2).
    */
 
   :root {
@@ -810,6 +813,32 @@
     min-height: 18px;
   }
 
+  /* v12: 1~100 보너스 타임 box inside the clear modal */
+  .bonus-box {
+    margin: -4px 0 12px;
+    padding: 9px 10px 8px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(255, 209, 102, 0.26), rgba(255, 116, 136, 0.18));
+    border: 1.5px dashed rgba(255, 209, 102, 0.85);
+    animation: bonusPop 0.34s cubic-bezier(0.22, 1.4, 0.36, 1);
+  }
+  .bonus-box.hidden { display: none; }
+  .bonus-box.super {
+    background: linear-gradient(135deg, rgba(255, 190, 225, 0.45), rgba(180, 230, 255, 0.4) 52%, rgba(255, 243, 184, 0.5));
+    border-color: #ffb3d1;
+    box-shadow: 0 0 14px rgba(255, 170, 210, 0.5);
+  }
+  .bonus-box.used { background: rgba(255, 255, 255, 0.1); border-color: var(--line); animation: none; }
+  @keyframes bonusPop {
+    0% { transform: scale(0.82); opacity: 0; }
+    60% { transform: scale(1.05); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .bonus-badge { font-family: 'Jua', 'Pretendard', sans-serif; font-size: 16px; color: #ff9fc6; letter-spacing: 0.2px; }
+  .bonus-box.super .bonus-badge { color: #ffd166; }
+  .bonus-detail { margin-top: 2px; font-size: 13px; font-weight: 800; color: var(--gold); }
+  .bonus-box.used .bonus-detail { color: var(--muted); font-weight: 700; }
+
   .btn-row { display: flex; gap: 8px; }
   .btn-primary {
     flex: 1;
@@ -1027,6 +1056,12 @@
   .res-val { color: var(--ink); }
   .res-val.gold { color: var(--gold); }
   .reward-line { color: var(--mint); }
+  .bonus-box { background: linear-gradient(135deg, #fff3d6, #ffe4ee); border-color: #f0b429; }
+  .bonus-box.super { background: linear-gradient(135deg, #ffe1f0, #dff3ff 52%, #fff6c9); border-color: #ff9cc4; box-shadow: 0 0 14px rgba(255, 150, 200, 0.45); }
+  .bonus-box.used { background: #fff6fa; border-color: #f3cfe2; }
+  .bonus-badge { color: #b8448f; }
+  .bonus-box.super .bonus-badge { color: #c2317a; }
+  .bonus-detail { color: var(--gold); }
   .btn-primary { background: linear-gradient(135deg, #ffa07a, #ffd166); color: #3d2200; box-shadow: 0 4px 0 #d98b3a; }
   .btn-primary:active { box-shadow: 0 1px 0 #d98b3a; }
   .btn-secondary { background: rgba(255, 255, 255, 0.86); border-color: #f3cfe2; color: var(--ink); }
@@ -1575,6 +1610,7 @@
       </div>
     </div>
     <div class="reward-line" id="resReward"></div>
+    <div class="bonus-box hidden" id="resBonus"></div>
     <div class="btn-row">
       <button class="btn-secondary" id="btnResStages" type="button">단계</button>
       <button class="btn-primary" id="btnResNext" type="button">다음 단계!</button>
@@ -1611,7 +1647,8 @@
     bgmOff: 'pickle_pang_bgm_off',
     hammer: 'pickle_pang_item_hammer',
     shuffle: 'pickle_pang_item_shuffle',
-    plus5: 'pickle_pang_item_plus5'
+    plus5: 'pickle_pang_item_plus5',
+    bonus: 'pickle_pang_bonus_claimed'
   };
 
   function getInt(k, fb = 0) {
@@ -1646,6 +1683,19 @@
   }
   function getStageStars(n) { return getInt(KEYS.starsPrefix + n, 0); }
   function saveStageStars(n, s) { if (s > getStageStars(n)) setVal(KEYS.starsPrefix + n, s); }
+
+  // ---- v12: 1~100 보너스 타임 (첫 클리어에만 지급 — 단계별 1회 기록) ----
+  const BONUS_MAX_STAGE = 100;
+  const BONUS_SUPER_EVERY = 10;
+  const BONUS_KEYS = ['hammer', 'shuffle', 'plus5'];
+  const BONUS_NAMES = { hammer: '🔨 망치', shuffle: '🔀 섞기', plus5: '➕5 이동' };
+  const bonusClaimed = new Set();
+  (function loadBonusClaimed() {
+    const raw = getStr(KEYS.bonus, '');
+    if (!raw) return;
+    raw.split(',').forEach((x) => { const v = parseInt(x, 10); if (Number.isFinite(v) && v > 0) bonusClaimed.add(v); });
+  })();
+  function saveBonusClaimed() { setVal(KEYS.bonus, Array.from(bonusClaimed).sort((a, b) => a - b).join(',')); }
 
   // ---- 10 Playable Board Terrains (1 = active cell, 0 = cut-out void) ----
   const TERRAINS = [
@@ -1750,8 +1800,8 @@
   const CHAR_NAMES = ['베리', '푸딩', '피클리', '민티', '포도냥'];
   const TOTAL_STAGES = 1000;
   const STAGES_PER_CHAPTER = 100;
-  const MAX_ICE_LAYERS = 42;
-  const MAX_ICE_DOUBLES = 15;
+  const MAX_ICE_LAYERS = 48;
+  const MAX_ICE_DOUBLES = 20;
   let activeChapter = 0;
 
   function seededShuffle(arr, seed) {
@@ -1780,8 +1830,19 @@
 
   // v8 ice budget: ~+20% over v7 (a touch harder, still playful).
   // tiles: 8 (stage 1) → 19 (stage 80) → 22 (160) → 23 (240) → 24 (320+) · +3 boss / −2 rest
-  // 2-layer: stage 5+ (~30% of tiles) climbing to ~56% late · +2 boss / −1 rest
-  // layer cap: normal 36 · rest 32 · boss 42 (MAX_ICE_LAYERS)
+  // v12: stages 1~100 stay exactly as v8. 101+ normal stages ramp the 2-layer share
+  // (44%→50% · 52%→60% · 62%→70%) and 101+ bosses add +8%p on top (cap 72%). Rest stages keep the v8 recipe.
+  // layer cap: normal 44 · rest 32 · boss 48 (MAX_ICE_LAYERS) · MAX_ICE_DOUBLES 20
+  function iceDoubleShare(n, isBoss) {
+    if (n <= 100) return 0.30 + 0.26 * Math.min(1, (n - 5) / 650);  // v8 original (1~100 identical)
+    let s;
+    if (n <= 300) s = 0.44 + 0.06 * ((n - 100) / 200);              // 44% → 50%
+    else if (n <= 600) s = 0.52 + 0.08 * ((n - 300) / 300);         // 52% → 60%
+    else s = 0.62 + 0.08 * Math.min(1, (n - 600) / 400);            // 62% → 70%
+    if (isBoss) s += 0.08;
+    return Math.min(0.72, s);
+  }
+
   function iceBudget(n, isBoss, isRest) {
     let tiles;
     if (n <= 80) tiles = 8 + Math.floor((n - 1) / 7);            // 8 → 19
@@ -1792,9 +1853,10 @@
 
     let doubles = 0;
     if (n >= 5) {
-      const frac = 0.30 + 0.26 * Math.min(1, (n - 5) / 650);
+      // 1~100 and rest stages keep the v8 share; 101+ normal/boss stages use iceDoubleShare()
+      const frac = (n <= 100 || isRest) ? 0.30 + 0.26 * Math.min(1, (n - 5) / 650) : iceDoubleShare(n, isBoss);
       doubles = Math.round(tiles * frac);
-      if (isBoss) doubles += 2;
+      if (isBoss && n <= 100) doubles += 2;                        // v8 boss bonus kept for 1~100 only
     }
     if (isRest) {
       tiles = Math.max(5, tiles - 2);
@@ -1805,7 +1867,7 @@
   }
 
   function budgetLayerCap(isBoss, isRest) {
-    return isBoss ? MAX_ICE_LAYERS : isRest ? 32 : 36;
+    return isBoss ? MAX_ICE_LAYERS : isRest ? 32 : 44;
   }
 
   // v8: seeded-random, balanced ice placement (no fixed symmetric templates).
@@ -1898,11 +1960,17 @@
     const iceNeed = iceCoords.reduce((sum, x) => sum + x.lv, 0);
     const missions = [{ type: 'ice', need: Math.max(1, iceNeed) }];
 
-    // Moves: stage 1 = 16 moves, +4 boss / +2 rest, and always comfortable headroom over the ice layers
+    // Moves: stage 1 = 16 moves, +4 boss / +2 rest, and headroom over the ice layers.
+    // v12: 1~100 unchanged. 101+ bosses/normal stages tighten the headroom only (moves land ~1~2 lower
+    // than v8) and always keep at least iceNeed + 1 — never tight enough to become unclearable.
     const baseMoves = n <= 30
       ? 16 + Math.floor((n - 1) / 4)
       : 24 + Math.min(8, Math.floor((n - 30) / 120));
-    const headroom = isBoss ? 6 : isRest ? 8 : 7;
+    let headroom = isBoss ? 6 : isRest ? 8 : 7;
+    if (n > 100 && !isRest) {
+      if (isBoss) headroom = n >= 601 ? 1 : 2;    // boss: −1~−2 moves vs v8
+      else headroom = n >= 601 ? 2 : 4;           // late normal: −1~−2 moves vs v8
+    }
     const moves = Math.max(
       Math.min(44, baseMoves + (isBoss ? 4 : isRest ? 2 : 0)),
       iceNeed + headroom
@@ -2129,6 +2197,7 @@
   const resScore = document.getElementById('resScore');
   const resMoves = document.getElementById('resMoves');
   const resReward = document.getElementById('resReward');
+  const resBonus = document.getElementById('resBonus');
   const btnResStages = document.getElementById('btnResStages');
   const btnResNext = document.getElementById('btnResNext');
 
@@ -3267,6 +3336,22 @@
     }
   }
 
+  // v12: pastel spark pops for the 1~100 보너스 타임 (a little extra oomph on super bonus stages)
+  const BONUS_PASTELS = ['#ffd1e8', '#c9f5e3', '#fff3b0', '#cfe0ff', '#ffe0c2', '#ffffff'];
+  function spawnBonusBurst(superBonus) {
+    if (!boardWrap) return;
+    sparkBudget = 90;
+    const waves = superBonus ? 9 : 5;
+    for (let i = 0; i < waves; i++) {
+      setTimeout(() => {
+        const r = Math.floor(Math.random() * SIZE);
+        const c = Math.floor(Math.random() * SIZE);
+        if (!isActive(r, c)) return;
+        spawnSparks(r, c, BONUS_PASTELS[Math.floor(Math.random() * BONUS_PASTELS.length)], superBonus ? 10 : 6);
+      }, i * 70);
+    }
+  }
+
   function showPopup(r, c, text, color = '#ffd166') {
     if (!boardWrap) return;
     const cc = cellCenter(r, c);
@@ -4136,6 +4221,40 @@
     return savedMoves;
   }
 
+  // ---- v12: 1~100 보너스 타임 (첫 클리어 +1 · 10단계마다 슈퍼 +2) ----
+  function rollStageBonus(n) {
+    if (!(n >= 1 && n <= BONUS_MAX_STAGE)) return null;
+    const isSuper = n % BONUS_SUPER_EVERY === 0;
+    if (bonusClaimed.has(n)) return { claimed: true, super: isSuper, gained: {}, count: 0 };
+    const count = isSuper ? 2 : 1;
+    const gained = {};
+    for (let i = 0; i < count; i++) {
+      const key = BONUS_KEYS[Math.floor(Math.random() * BONUS_KEYS.length)];
+      items[key] += 1;
+      gained[key] = (gained[key] || 0) + 1;
+    }
+    bonusClaimed.add(n);
+    saveBonusClaimed();
+    saveItems();
+    syncItemTray();
+    return { claimed: false, super: isSuper, gained, count };
+  }
+
+  function showStageBonus(bonus) {
+    if (!resBonus) return;
+    if (!bonus) { resBonus.className = 'bonus-box hidden'; resBonus.innerHTML = ''; return; }
+    if (bonus.claimed) {
+      resBonus.className = 'bonus-box used';
+      resBonus.innerHTML = '<div class="bonus-detail">🎁 보너스 타임은 첫 클리어에만!</div>';
+      return;
+    }
+    const parts = Object.keys(bonus.gained).map((k) => `${BONUS_NAMES[k]} +${bonus.gained[k]}`);
+    resBonus.className = 'bonus-box' + (bonus.super ? ' super' : '');
+    resBonus.innerHTML = bonus.super
+      ? `<div class="bonus-badge">🎉 슈퍼 보너스 타임!</div><div class="bonus-detail">🎉 슈퍼 보너스: ${parts.join(' · ')}!</div>`
+      : `<div class="bonus-badge">🎁 1~100 보너스 타임!</div><div class="bonus-detail">🎁 보너스 아이템: ${parts.join(' · ')}!</div>`;
+  }
+
   async function finishStage(cleared) {
     if (finishing) return;
     finishing = true;
@@ -4175,6 +4294,15 @@
         buzz([18, 14, 18, 14, 22]);
         spawnConfettiBurst();
 
+        // v12: 1~100 보너스 타임 — 첫 클리어에만 아이템 지급 (10단계마다 슈퍼 +2)
+        const stageBonus = rollStageBonus(stageCfg.stage);
+        showStageBonus(stageBonus);
+        if (stageBonus && !stageBonus.claimed) {
+          if (stageBonus.super) showCallout('🎉 슈퍼 보너스 타임!', '#c2317a');
+          spawnBonusBurst(stageBonus.super);
+          buzz(stageBonus.super ? [14, 10, 14, 10, 18] : [12, 10, 16]);
+        }
+
         resTitle.textContent = `${stageCfg.stage}단계 클리어!`;
         resStars.textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
         resMsg.textContent = (savedMoves > 0 ? `남은 이동 ${savedMoves}회 보너스까지! ` : '') + (stars === 3 ? '퍼펙트! 완전 고수시네요!' : '깔끔하게 깼어요! 다음 단계 갑시다!');
@@ -4190,6 +4318,7 @@
         resStars.textContent = '☆☆☆';
         resMsg.textContent = '얼음이 조금 남았어요! 아이템 써서 다시 해 봐요.';
         resReward.textContent = '';
+        if (resBonus) { resBonus.className = 'bonus-box hidden'; resBonus.innerHTML = ''; }
         resScore.textContent = score;
         resMoves.textContent = movesLeft;
         btnResNext.textContent = '다시 도전!';
@@ -4886,7 +5015,8 @@
   let guideWasPlaying = false;
   function buildGuide() {
     const missionRows = [
-      { ico: `<span class="guide-ico g-ice">${ICE_ICON_SVG}</span>`, text: '<b>얼음 깨기</b> — 얼음 테두리 안 캐릭터를 맞추면 얼음이 깨져요!<br>반짝이는 두꺼운 얼음은 두 번 깨고, 모든 얼음을 깨면 클리어!' }
+      { ico: `<span class="guide-ico g-ice">${ICE_ICON_SVG}</span>`, text: '<b>얼음 깨기</b> — 얼음 테두리 안 캐릭터를 맞추면 얼음이 깨져요!<br>반짝이는 두꺼운 얼음은 두 번 깨고, 모든 얼음을 깨면 클리어!' },
+      { ico: `<span class="guide-ico combo">🎁</span>`, text: '<b>1~100 보너스 타임</b> — 100단계까지는 <b>첫 클리어</b>마다 보너스 아이템 <b>+1</b>!<br>10단계마다(10·20·…·100)는 <b>슈퍼 보너스 +2</b>가 팡팡!' }
     ];
     if (guideMissionList) guideMissionList.innerHTML = missionRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
