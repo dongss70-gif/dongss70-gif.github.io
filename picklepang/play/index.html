@@ -42,7 +42,9 @@
    * 뒤로가기 1회에 즉시 "나가시겠어요?" 확인 모달(history 가드 + backbutton/Capacitor 브리지).
    * v11: 안드로이드 네이티브 뒤로가기(window.__pickleHandleBack + AndroidBridge.exitApp).
    * v12 (Android v7): 1~100단계는 100% 그대로 두고, 101+ 후반 일반판·25단계 보스판만 2겹 얼음 비중을 조금 올리고
-   * 이동 수를 1~2회 살짝 조임 · 1~100 첫 클리어에는 보너스 타임(랜덤 아이템 +1, 10단계마다 슈퍼 보너스 +2).
+   * 이동 수를 1~2회 살짝 조임.
+   * v13 (Android v8): 10·20·…·100단계 첫 클리어마다 실제 보드에서 팡팡 터지는 '보너스 타임'(6~8 불꽃 파동,
+   * 특수 아이템 스르륵 생성 → 연쇄 자동 폭발 → 새 캐릭터 리필 반복, 실시간 +아이템 카운터, 트레이 아이템 +3·100단계 +5).
    */
 
   :root {
@@ -813,7 +815,7 @@
     min-height: 18px;
   }
 
-  /* v12: 1~100 보너스 타임 box inside the clear modal */
+  /* v13: 보너스 타임 완료 badge box inside the clear modal */
   .bonus-box {
     margin: -4px 0 12px;
     padding: 9px 10px 8px;
@@ -838,6 +840,59 @@
   .bonus-box.super .bonus-badge { color: #ffd166; }
   .bonus-detail { margin-top: 2px; font-size: 13px; font-weight: 800; color: var(--gold); }
   .bonus-box.used .bonus-detail { color: var(--muted); font-weight: 700; }
+
+  /* v13: 10단계마다 아케이드 보너스 타임 — live +아이템 카운터 & 축하 배지 over the board */
+  .board-wrap.bonus-time {
+    border-color: #ffd166;
+    box-shadow: 0 0 0 4px rgba(255, 209, 102, 0.42), 0 18px 46px rgba(255, 150, 90, 0.35), inset 0 0 34px rgba(255, 214, 102, 0.22);
+  }
+  .bonus-time-hud {
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    z-index: 48;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 22px);
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.92);
+    transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+  }
+  .bonus-time-hud.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .bt-title {
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: clamp(15px, 4.5vw, 21px);
+    color: #7a2d6b;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #fff7cc, #ffd1e8 52%, #d5f6ff);
+    border: 2px solid #ffb703;
+    box-shadow: 0 6px 16px rgba(255, 170, 90, 0.35), inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+    white-space: nowrap;
+    animation: btTitlePulse 0.55s ease-in-out infinite alternate;
+  }
+  .bt-title.done { animation: btDonePop 0.4s cubic-bezier(0.22, 1.4, 0.36, 1); font-size: clamp(13px, 4vw, 18px); }
+  @keyframes btTitlePulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+  @keyframes btDonePop { 0% { transform: scale(0.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .bt-reward {
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #8a3a00;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: rgba(255, 251, 236, 0.96);
+    border: 2px solid #ffd166;
+    box-shadow: 0 4px 10px rgba(200, 140, 60, 0.22);
+    white-space: nowrap;
+    transform-origin: center;
+  }
+  .bt-reward.bump { animation: btBump 0.26s cubic-bezier(0.22, 1.4, 0.36, 1); }
+  @keyframes btBump { 0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1); } }
 
   .btn-row { display: flex; gap: 8px; }
   .btn-primary {
@@ -1524,6 +1579,10 @@
   <main class="board-wrap" id="boardWrap">
     <div class="board" id="board" role="grid" aria-label="7x7 피클팡 게임판"></div>
     <div class="shuffle-banner" id="shuffleBanner" aria-live="polite">🔀 섞는 중! 더 깰 곳이 없어요!</div>
+    <div class="bonus-time-hud" id="bonusTimeHud" aria-live="polite">
+      <div class="bt-title" id="btTitle">🎉 보너스 타임! 팡팡 터져라!</div>
+      <div class="bt-reward" id="btReward">🎁 아이템 +0</div>
+    </div>
     <div class="stage-goal-card hidden" id="stageGoalCard" role="dialog" aria-label="단계 목표">
       <div class="sg-top" id="sgTop">STAGE 1</div>
       <div class="sg-badge hidden" id="sgBadge">👑 보스 스테이지</div>
@@ -1684,11 +1743,17 @@
   function getStageStars(n) { return getInt(KEYS.starsPrefix + n, 0); }
   function saveStageStars(n, s) { if (s > getStageStars(n)) setVal(KEYS.starsPrefix + n, s); }
 
-  // ---- v12: 1~100 보너스 타임 (첫 클리어에만 지급 — 단계별 1회 기록) ----
+  // ---- v13: 10·20·…·100단계 아케이드 보너스 타임 (첫 클리어에만 — 단계별 1회 기록) ----
   const BONUS_MAX_STAGE = 100;
-  const BONUS_SUPER_EVERY = 10;
+  const BONUS_EVERY = 10;                 // 10단계마다: 10·20·30·…·100
   const BONUS_KEYS = ['hammer', 'shuffle', 'plus5'];
   const BONUS_NAMES = { hammer: '🔨 망치', shuffle: '🔀 섞기', plus5: '➕5 이동' };
+  const BONUS_ICONS = { hammer: '🔨', shuffle: '🔀', plus5: '➕' };
+  const BONUS_REWARD_COUNT = 3;           // 보너스 타임 기본 보상: 트레이 아이템 +3
+  const BONUS_BIG_REWARD_COUNT = 5;       // 100단계 대보너스 타임: +5
+  const BONUS_WAVES = 7;                  // 기본 6~8 불꽃 파동
+  const BONUS_BIG_WAVES = 8;
+  const BONUS_SPECIALS = ['h', 'v', 'bomb', 'tornado', 'rainbow'];
   const bonusClaimed = new Set();
   (function loadBonusClaimed() {
     const raw = getStr(KEYS.bonus, '');
@@ -1696,6 +1761,11 @@
     raw.split(',').forEach((x) => { const v = parseInt(x, 10); if (Number.isFinite(v) && v > 0) bonusClaimed.add(v); });
   })();
   function saveBonusClaimed() { setVal(KEYS.bonus, Array.from(bonusClaimed).sort((a, b) => a - b).join(',')); }
+  function isBonusTimeStage(n) {
+    return n >= BONUS_EVERY && n <= BONUS_MAX_STAGE && n % BONUS_EVERY === 0;
+  }
+  function bonusTimeRewardCount(n) { return n >= BONUS_MAX_STAGE ? BONUS_BIG_REWARD_COUNT : BONUS_REWARD_COUNT; }
+  function bonusTimeWaveCount(n) { return n >= BONUS_MAX_STAGE ? BONUS_BIG_WAVES : BONUS_WAVES; }
 
   // ---- 10 Playable Board Terrains (1 = active cell, 0 = cut-out void) ----
   const TERRAINS = [
@@ -2154,6 +2224,9 @@
   const missionsRow = document.getElementById('missionsRow');
   const comboBanner = document.getElementById('comboBanner');
   const shuffleBanner = document.getElementById('shuffleBanner');
+  const bonusTimeHud = document.getElementById('bonusTimeHud');
+  const btTitle = document.getElementById('btTitle');
+  const btReward = document.getElementById('btReward');
   const btnStages = document.getElementById('btnStages');
   const btnBgm = document.getElementById('btnBgm');
   const btnSfx = document.getElementById('btnSfx');
@@ -3285,7 +3358,7 @@
   }
 
   const SPARK_COLORS = ['#ffd166', '#ff7488', '#5de0d0', '#c58cff', '#ffffff', '#ff9f43'];
-  function spawnSparks(r, c, color = null, count = 7) {
+  function spawnSparks(r, c, color = null, count = 7, reach = 1) {
     if (!boardWrap) return;
     const cc = cellCenter(r, c);
     const cx = cc.x + BOARD_PAD;
@@ -3296,7 +3369,7 @@
       const sp = document.createElement('div');
       sp.className = 'spark' + (i % 2 === 0 ? ' star' : '');
       const ang = (Math.PI * 2 * i) / Math.max(1, n) + (Math.random() - 0.5) * 0.5;
-      const dist = 22 + Math.random() * 34;
+      const dist = (22 + Math.random() * 34) * reach;
       sp.style.left = cx + 'px';
       sp.style.top = cy + 'px';
       sp.style.background = color || SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)];
@@ -3336,7 +3409,7 @@
     }
   }
 
-  // v12: pastel spark pops for the 1~100 보너스 타임 (a little extra oomph on super bonus stages)
+  // v13: pastel spark pops on the clear modal after a bonus-time stage (extra oomph for the 100단계 대보너스)
   const BONUS_PASTELS = ['#ffd1e8', '#c9f5e3', '#fff3b0', '#cfe0ff', '#ffe0c2', '#ffffff'];
   function spawnBonusBurst(superBonus) {
     if (!boardWrap) return;
@@ -4082,6 +4155,7 @@
       clearTimeout(e.id);
       try { e.resolve(false); } catch (_) {}
     }
+    resetBonusTimeUi();
   }
   function finaleStepDelay(savedMoves) {
     // Snappy ~200ms cadence for normal counts; compresses smoothly when a huge stack remains
@@ -4221,23 +4295,329 @@
     return savedMoves;
   }
 
-  // ---- v12: 1~100 보너스 타임 (첫 클리어 +1 · 10단계마다 슈퍼 +2) ----
-  function rollStageBonus(n) {
-    if (!(n >= 1 && n <= BONUS_MAX_STAGE)) return null;
-    const isSuper = n % BONUS_SUPER_EVERY === 0;
-    if (bonusClaimed.has(n)) return { claimed: true, super: isSuper, gained: {}, count: 0 };
-    const count = isSuper ? 2 : 1;
-    const gained = {};
-    for (let i = 0; i < count; i++) {
-      const key = BONUS_KEYS[Math.floor(Math.random() * BONUS_KEYS.length)];
-      items[key] += 1;
-      gained[key] = (gained[key] || 0) + 1;
+  // ---- v13: 10·20·…·100단계 아케이드 보너스 타임 (팡팡 피버!) ----
+  // 클리어 직후 (남은 이동 피날레 다음) 실제 보드 위에서 진행:
+  //   특수 아이템(줄팡·폭탄·회오리·무지개) 스르륵 생성 → 연쇄 자동 폭발 + 파스텔/골드 불꽃
+  //   → 새 캐릭터 쏟아져 내림(리필) → 다음 파동 (6~8파동, 약 5~6초)
+  //   터질 때마다 +아이템 카운터가 실시간 올라가 최종 트레이 아이템 +3 (100단계 대보너스 +5)
+  const BT_SPAWN_MS = 170;
+  const BT_BURST_MS = 190;
+  const BT_WAVE_MS = 720;       // 7파동 × 720ms = 5.04초 (+ 완료 배지 560ms)
+  const BT_BIG_WAVE_MS = 680;   // 8파동 × 680ms = 5.44초 (+ 완료 배지 560ms)
+  const BT_DONE_MS = 560;
+  const BT_FIREWORK_COLORS = ['#ffd166', '#ffe89a', '#ff9fc6', '#ffd1e8', '#9ff0e6', '#cfe0ff', '#c58cff', '#ffffff'];
+
+  function cleanupBonusFx() {
+    if (boardWrap && boardWrap.children) {
+      const kill = [];
+      for (let i = 0; i < boardWrap.children.length; i++) {
+        const ch = boardWrap.children[i];
+        const cl = String(ch.className || '');
+        if (cl.indexOf('spark') >= 0 || cl.indexOf('pop-fx') >= 0 || cl.indexOf('fx-beam') >= 0 || cl.indexOf('fx-swirl') >= 0 || cl.indexOf('fx-firework') >= 0) kill.push(ch);
+      }
+      for (const ch of kill) {
+        if (ch.parentNode && typeof ch.parentNode.removeChild === 'function') ch.parentNode.removeChild(ch);
+        else if (typeof ch.remove === 'function') ch.remove();
+      }
     }
-    bonusClaimed.add(n);
+    if (cellEls) {
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (cellEls[r] && cellEls[r][c]) cellEls[r][c].classList.remove('blast');
+        }
+      }
+    }
+  }
+
+  function resetBonusTimeUi() {
+    if (bonusTimeHud) {
+      bonusTimeHud.classList.remove('show');
+      delete bonusTimeHud.dataset.wave;
+      delete bonusTimeHud.dataset.reward;
+      delete bonusTimeHud.dataset.phase;
+      delete bonusTimeHud.dataset.done;
+    }
+    if (btTitle) { btTitle.textContent = '🎉 보너스 타임! 팡팡 터져라!'; btTitle.classList.remove('done'); }
+    if (btReward) { btReward.textContent = '🎁 아이템 +0'; btReward.classList.remove('bump'); }
+    if (boardWrap) boardWrap.classList.remove('bonus-time');
+    cleanupBonusFx();
+  }
+
+  function buildBonusTimeRewardPlan(stage) {
+    const count = bonusTimeRewardCount(stage);
+    const base = shuffleArr(BONUS_KEYS.slice());   // 랜덤 순서로 한 종류씩 → 골고루
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      out.push(i < base.length ? base[i] : BONUS_KEYS[Math.floor(Math.random() * BONUS_KEYS.length)]);
+    }
+    return out;
+  }
+
+  function bonusTimeRewardWaves(totalWaves, count) {
+    const set = new Set();
+    for (let i = 0; i < count; i++) {
+      const w = count === 1 ? 1 : Math.round(1 + (i * (totalWaves - 1)) / (count - 1));
+      set.add(Math.max(1, Math.min(totalWaves, w)));
+    }
+    let w = 1;
+    while (set.size < count) { set.add(Math.min(totalWaves, w)); w += 1; }
+    return set;
+  }
+
+  // 대칭/랜덤 위치: 세로 거울 · 180° 회전 · 좌우 이웃 쌍을 번갈아 쓰고, 남으면 랜덤으로 채움
+  function pickBonusTimeCells(count, wave) {
+    const active = activeTiles();
+    if (active.length === 0) return [];
+    const picked = [];
+    const used = new Set();
+    const add = (r, c) => {
+      if (r < 0 || c < 0 || r >= SIZE || c >= SIZE || !isActive(r, c) || !grid[r][c]) return false;
+      const k = keyOf(r, c);
+      if (used.has(k)) return false;
+      used.add(k);
+      picked.push({ r, c });
+      return true;
+    };
+    const seed = active[Math.floor(Math.random() * active.length)];
+    add(seed.r, seed.c);
+    const mode = wave % 3;
+    const mirrors = mode === 0 ? [[seed.r, SIZE - 1 - seed.c]]
+      : mode === 1 ? [[SIZE - 1 - seed.r, SIZE - 1 - seed.c]]
+      : [[seed.r, (seed.c + 3) % SIZE], [seed.r, (seed.c + 4) % SIZE]];
+    for (const q of mirrors) {
+      if (picked.length >= count) break;
+      add(q[0], q[1]);
+    }
+    let guard = 0;
+    while (picked.length < count && guard < 40) {
+      guard += 1;
+      const q = active[Math.floor(Math.random() * active.length)];
+      add(q.r, q.c);
+    }
+    return picked;
+  }
+
+  function updateBonusTimeHud(got, total) {
+    if (btReward) {
+      btReward.textContent = `🎁 아이템 +${got} / +${total}`;
+      btReward.classList.remove('bump');
+      void btReward.offsetWidth;
+      btReward.classList.add('bump');
+    }
+    if (bonusTimeHud) bonusTimeHud.dataset.reward = String(got);
+  }
+
+  function spawnBonusFirework(r, c, big) {
+    const n = big ? 12 : 8;
+    const color = BT_FIREWORK_COLORS[Math.floor(Math.random() * BT_FIREWORK_COLORS.length)];
+    spawnSparks(r, c, color, n, big ? 1.55 : 1.2);
+  }
+
+  async function runBonusTime(stage, runId) {
+    const token = ++finaleRun;
+    const alive = () => token === finaleRun && (runId === undefined || runId === stageRunId);
+    const isBig = stage >= BONUS_MAX_STAGE;
+    const totalWaves = bonusTimeWaveCount(stage);
+    const count = bonusTimeRewardCount(stage);
+    const rewards = buildBonusTimeRewardPlan(stage);
+    const rewardWaves = bonusTimeRewardWaves(totalWaves, count);
+    const gained = {};
+    const waveMs = isBig ? BT_BIG_WAVE_MS : BT_WAVE_MS;
+    let granted = 0;
+    let specialBag = [];
+
+    const nextSpecial = () => {
+      if (specialBag.length === 0) specialBag = shuffleArr(BONUS_SPECIALS.slice());
+      return specialBag.pop();
+    };
+    const clearBonusCallouts = () => {
+      if (!boardWrap || !boardWrap.children) return;
+      for (let i = boardWrap.children.length - 1; i >= 0; i--) {
+        const ch = boardWrap.children[i];
+        if (String(ch.className || '').indexOf('combo-callout') >= 0 && ch.parentNode) ch.parentNode.removeChild(ch);
+      }
+    };
+    const finishRewards = () => {
+      // 중간에 판을 나가도 이 클리어로 얻은 아이템은 전부 지급
+      while (granted < count) {
+        const key = rewards[granted];
+        items[key] += 1;
+        gained[key] = (gained[key] || 0) + 1;
+        granted += 1;
+      }
+      saveItems();
+      syncItemTray();
+    };
+    const abortBonusTime = () => {
+      finishRewards();
+      resetBonusTimeUi();
+      comboBanner.className = 'combo-banner';
+      return null;
+    };
+
+    // 이 단계의 1회성 보너스 타임 기록 + 피버 배너
+    bonusClaimed.add(stage);
     saveBonusClaimed();
-    saveItems();
-    syncItemTray();
-    return { claimed: false, super: isSuper, gained, count };
+    clearHints();
+    clearHintTimer();
+    resetBonusTimeUi();
+    if (bonusTimeHud) { bonusTimeHud.classList.add('show'); bonusTimeHud.dataset.wave = '0'; bonusTimeHud.dataset.reward = '0'; delete bonusTimeHud.dataset.done; }
+    if (boardWrap) boardWrap.classList.add('bonus-time');
+    if (btTitle) { btTitle.textContent = '🎉 보너스 타임! 팡팡 터져라!'; btTitle.classList.remove('done'); }
+    if (btReward) btReward.textContent = `🎁 아이템 +0 / +${count}`;
+    comboBanner.textContent = '🎉 보너스 타임! 팡팡 터져라!';
+    comboBanner.className = 'combo-banner show';
+    showCallout(isBig ? '🎉 대보너스 타임!' : '🎉 보너스 타임!', isBig ? '#9c5200' : '#c2317a');
+    sfxWhoosh();
+    triggerShake(false);
+    buzz(isBig ? [12, 10, 12, 10, 18] : [12, 10, 12]);
+
+    const okIntro = await finaleSleep(BT_SPAWN_MS, token);
+    if (!okIntro || !alive()) return abortBonusTime();
+
+    for (let wave = 1; wave <= totalWaves; wave++) {
+      if (!alive()) return abortBonusTime();
+
+      // 1) 스르륵 등장 — 대칭/랜덤 위치에 특수 아이템(줄팡·폭탄·회오리·무지개) 생성
+      const want = isBig ? 3 : (wave % 3 === 0 ? 3 : 2);
+      const spots = pickBonusTimeCells(want, wave);
+      const spawns = [];
+      sparkBudget = 260;
+      for (const p of spots) {
+        const cell = grid[p.r] && grid[p.r][p.c];
+        if (!cell) continue;
+        const sp = nextSpecial();
+        cell.special = sp;
+        if (sp === 'tornado' || sp === 'rainbow') cell.type = -1;
+        else if (cell.type === -1 || cell.type === undefined) cell.type = randType();
+        refreshTileEl(cell);
+        if (cell.el) {
+          cell.el.classList.remove('pop', 'land', 'hinted');
+          cell.el.classList.add('spawn-pop');
+        }
+        spawnBonusFirework(p.r, p.c, isBig);
+        spawns.push({ r: p.r, c: p.c });
+      }
+      if (bonusTimeHud) bonusTimeHud.dataset.wave = String(wave);
+      if (spawns.length === 0) return abortBonusTime();
+
+      const okSpawn = await finaleSleep(BT_SPAWN_MS, token);
+      if (!okSpawn || !alive()) return abortBonusTime();
+
+      // 2) 팡팡! — 생성한 특수 아이템이 연쇄 자동 폭발
+      if (bonusTimeHud) bonusTimeHud.dataset.phase = 'burst';
+      const expanded = expandBlastSeeds(spawns.map((p) => ({ r: p.r, c: p.c })));
+      const hitArr = Array.from(expanded.hit.values());
+      const kinds = expanded.triggeredKinds;
+      sparkBudget = 320;
+      let beamCount = 0;
+      const poppedCells = [];
+      let mid = spawns[0];
+      for (const p of hitArr) {
+        const cell = grid[p.r][p.c];
+        if (!cell) continue;
+        if (cellEls[p.r] && cellEls[p.r][p.c]) {
+          cellEls[p.r][p.c].classList.add('blast');
+          setTimeout(() => { if (cellEls[p.r] && cellEls[p.r][p.c]) cellEls[p.r][p.c].classList.remove('blast'); }, 230);
+        }
+        popTile(cell);
+        poppedCells.push(cell);
+        spawnSparks(p.r, p.c, BT_FIREWORK_COLORS[Math.floor(Math.random() * BT_FIREWORK_COLORS.length)], 3, 1.1);
+        if (cell.special === 'h') { spawnBeam({ type: 'h', r: p.r, c: p.c }); beamCount++; }
+        else if (cell.special === 'v') { spawnBeam({ type: 'v', r: p.r, c: p.c }); beamCount++; }
+      }
+      if (hitArr.length > 0) mid = hitArr[Math.floor(hitArr.length / 2)];
+      // 화사한 파스텔/골드 불꽃 폭발
+      for (const p of spawns) spawnBonusFirework(p.r, p.c, isBig || wave === totalWaves);
+      spawnBonusFirework(mid.r, mid.c, true);
+
+      // 콤보 사운드 & 가벼운 햅틱
+      if (beamCount > 0 || kinds.has('h') || kinds.has('v')) sfxLaser();
+      if (kinds.has('rainbow')) sfxRainbow();
+      if (kinds.has('tornado')) { spawnSwirls(1, mid); sfxWhoosh(); }
+      if (kinds.has('bomb')) sfxBomb();
+      if (hitArr.length >= 14) sfxBigBoom();
+      sfxMatch(Math.min(12, wave + 1));
+      if (hitArr.length >= 14 || wave === totalWaves) triggerShake(true);
+      else triggerShake(false);
+      const btHaptic = specialHapticFor(kinds, beamCount > 0);
+      if (btHaptic) haptic(btHaptic); else buzz([10, 12, 10]);
+      clearBonusCallouts();
+      showCallout(
+        wave === totalWaves
+          ? (isBig ? '🎉 팡팡 대폭발!' : '🎉 팡팡!')
+          : ['팡팡!', '펑!', '쾅!', '빵!', '와르르!', '팡팡팡!'][(wave - 1) % 6],
+        wave === totalWaves ? '#9c5200' : '#c2317a'
+      );
+
+      // 보너스 점수 크게 적립
+      const pts = (isBig ? 600 : 500) + hitArr.length * 60 + wave * 80;
+      score += pts;
+      syncHud();
+      showPopup(mid.r, mid.c, `+${pts}`, '#9c5200');
+
+      // 3) +아이템 카운터 실시간 상승 (터질 때마다)
+      if (rewardWaves.has(wave) && granted < count) {
+        const key = rewards[granted];
+        items[key] += 1;
+        gained[key] = (gained[key] || 0) + 1;
+        granted += 1;
+        saveItems();
+        syncItemTray();
+        updateBonusTimeHud(granted, count);
+        const sp0 = spawns[0];
+        showPopup(sp0.r, sp0.c, `${BONUS_ICONS[key]} +1`, '#0b7a74');
+        if (granted === count) { clearBonusCallouts(); showCallout(`🎁 아이템 +${count} 획득!`, '#9c5200'); }
+      }
+
+      const okBurst = await finaleSleep(BT_BURST_MS, token);
+      if (!okBurst || !alive()) return abortBonusTime();
+
+      // 4) 새 캐릭터 쏟아져 내림(리필) → 다음 파동
+      if (bonusTimeHud) bonusTimeHud.dataset.phase = 'refill';
+      for (const p of hitArr) {
+        if (grid[p.r] && grid[p.r][p.c]) grid[p.r][p.c] = null;
+      }
+      for (const cell of poppedCells) removeCellDom(cell);
+      const plan = applyGravityAndFill();
+      finaleDrop(plan);
+
+      const restMs = Math.max(0, waveMs - BT_SPAWN_MS - BT_BURST_MS);
+      const okRest = await finaleSleep(restMs, token);
+      if (!okRest || !alive()) return abortBonusTime();
+    }
+
+    if (!alive()) return abortBonusTime();
+
+    // 5) 완료: 마무리 보너스 점수 + 🎁 보너스 타임 완료! 축하 배지
+    finishRewards();
+    const finishPts = isBig ? 1500 : 1000;
+    score += finishPts;
+    syncHud();
+    if (btTitle) {
+      btTitle.textContent = isBig
+        ? `🎉 대보너스 타임 완료! 아이템 +${count} 획득!`
+        : `🎁 보너스 타임 완료! 아이템 +${count} 획득!`;
+      btTitle.classList.add('done');
+    }
+    if (btReward) { btReward.textContent = `🎁 아이템 +${count} 획득!`; btReward.classList.remove('bump'); }
+    if (bonusTimeHud) bonusTimeHud.dataset.done = '1';
+    comboBanner.textContent = isBig
+      ? `🎉 대보너스 타임 완료! 아이템 +${count} 획득!`
+      : `🎁 보너스 타임 완료! 아이템 +${count} 획득!`;
+    comboBanner.className = 'combo-banner show';
+    clearBonusCallouts();
+    showCallout(isBig ? '🎉 대보너스 타임 완료!' : '🎁 보너스 타임 완료!', '#9c5200');
+    sfxRainbow();
+    buzz([16, 12, 16, 12, 22]);
+    triggerShake(true);
+
+    const okDone = await finaleSleep(BT_DONE_MS, token);
+    if (!okDone || !alive()) { cleanupBonusFx(); resetBonusTimeUi(); comboBanner.className = 'combo-banner'; return null; }
+    cleanupBonusFx();
+    resetBonusTimeUi();
+    comboBanner.className = 'combo-banner';
+    return { claimed: false, super: isBig, stage, gained, count };
   }
 
   function showStageBonus(bonus) {
@@ -4248,11 +4628,12 @@
       resBonus.innerHTML = '<div class="bonus-detail">🎁 보너스 타임은 첫 클리어에만!</div>';
       return;
     }
-    const parts = Object.keys(bonus.gained).map((k) => `${BONUS_NAMES[k]} +${bonus.gained[k]}`);
+    const parts = BONUS_KEYS.filter((k) => bonus.gained[k]).map((k) => `${BONUS_NAMES[k]} +${bonus.gained[k]}`);
     resBonus.className = 'bonus-box' + (bonus.super ? ' super' : '');
-    resBonus.innerHTML = bonus.super
-      ? `<div class="bonus-badge">🎉 슈퍼 보너스 타임!</div><div class="bonus-detail">🎉 슈퍼 보너스: ${parts.join(' · ')}!</div>`
-      : `<div class="bonus-badge">🎁 1~100 보너스 타임!</div><div class="bonus-detail">🎁 보너스 아이템: ${parts.join(' · ')}!</div>`;
+    const badge = bonus.super
+      ? `🎉 대보너스 타임 완료! 아이템 +${bonus.count} 획득!`
+      : `🎁 보너스 타임 완료! 아이템 +${bonus.count} 획득!`;
+    resBonus.innerHTML = `<div class="bonus-badge">${badge}</div><div class="bonus-detail">${parts.join(' · ')}</div>`;
   }
 
   async function finishStage(cleared) {
@@ -4290,15 +4671,30 @@
         }
         if (aborted || runId !== stageRunId) return;
 
+        // v13: 10·20·…·100단계 첫 클리어 → 실제 보드에서 팡팡 터지는 아케이드 보너스 타임
+        let stageBonus = null;
+        if (isBonusTimeStage(stageCfg.stage)) {
+          if (bonusClaimed.has(stageCfg.stage)) {
+            stageBonus = { claimed: true, super: stageCfg.stage >= BONUS_MAX_STAGE, stage: stageCfg.stage, gained: {}, count: 0 };
+          } else {
+            try {
+              stageBonus = await runBonusTime(stageCfg.stage, runId);
+            } catch (err) {
+              console.error('bonus time error', err);
+              stageBonus = null;
+            }
+            if (runId !== stageRunId) return;
+            if (stageBonus === null) aborted = true;
+          }
+        }
+        if (aborted || runId !== stageRunId) return;
+
         sfxWin();
         buzz([18, 14, 18, 14, 22]);
         spawnConfettiBurst();
 
-        // v12: 1~100 보너스 타임 — 첫 클리어에만 아이템 지급 (10단계마다 슈퍼 +2)
-        const stageBonus = rollStageBonus(stageCfg.stage);
         showStageBonus(stageBonus);
         if (stageBonus && !stageBonus.claimed) {
-          if (stageBonus.super) showCallout('🎉 슈퍼 보너스 타임!', '#c2317a');
           spawnBonusBurst(stageBonus.super);
           buzz(stageBonus.super ? [14, 10, 14, 10, 18] : [12, 10, 16]);
         }
@@ -5016,7 +5412,7 @@
   function buildGuide() {
     const missionRows = [
       { ico: `<span class="guide-ico g-ice">${ICE_ICON_SVG}</span>`, text: '<b>얼음 깨기</b> — 얼음 테두리 안 캐릭터를 맞추면 얼음이 깨져요!<br>반짝이는 두꺼운 얼음은 두 번 깨고, 모든 얼음을 깨면 클리어!' },
-      { ico: `<span class="guide-ico combo">🎁</span>`, text: '<b>1~100 보너스 타임</b> — 100단계까지는 <b>첫 클리어</b>마다 보너스 아이템 <b>+1</b>!<br>10단계마다(10·20·…·100)는 <b>슈퍼 보너스 +2</b>가 팡팡!' }
+      { ico: `<span class="guide-ico combo">🎁</span>`, text: '<b>10단계마다 보너스 타임</b> — 10·20·…·100단계를 <b>처음</b> 깨면 보드에서 <b>보너스 타임</b>이 팡팡 터져요!<br>불꽃이 터질 때마다 아이템이 차곡차곡 쌓여 <b>트레이 아이템 +3</b> (100단계 <b>대보너스 타임 +5</b>)!' }
     ];
     if (guideMissionList) guideMissionList.innerHTML = missionRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
