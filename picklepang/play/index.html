@@ -36,6 +36,8 @@
    * and a persistent item tray (Hammer / Shuffle / +5 Moves) earned on stage clears.
    * v8: intro title screen (START + music), exit confirm dialog ("종료할까요?"), every special item fires on tap or swap,
    * seeded-random balanced ice placement (~+20% budget) and balanced special-item spawn bags.
+   * v9: shape-fixed special items (random bags removed): straight 4 → line in the cleared direction (↔/↕),
+   * 2×2 square → bomb, L/T cross of 5 → tornado, straight 5+ or connected 6+ group → rainbow LP.
    */
 
   :root {
@@ -1545,7 +1547,7 @@
 <div class="overlay hidden" id="startOverlay">
   <div class="sheet">
     <h2>피클팡!</h2>
-    <p>카드를 끌어당겨 맞추세요!<br>4개=<strong>줄팡</strong> · L/T·2×2=<strong>폭탄</strong> · 5개=<strong>무지개 LP</strong> · 6개+=<strong>회오리</strong><br><strong>얼음</strong>을 다 깨면 클리어! 반짝이는 두꺼운 얼음은 두 번 깨요.<br>아이템을 톡 누르거나 이웃 칸으로 밀면 즉시 발동! 아이템끼리 겹치면 초강력 콤보! (오른쪽 <strong>가이드</strong> 버튼)</p>
+    <p>카드를 끌어당겨 맞추세요!<br>4개=<strong>깬 방향 줄팡</strong> · 2×2=<strong>폭탄</strong> · L/T(5개)=<strong>회오리</strong> · 직선 5개+/6개+ 묶음=<strong>무지개 LP</strong><br><strong>얼음</strong>을 다 깨면 클리어! 반짝이는 두꺼운 얼음은 두 번 깨요.<br>아이템을 톡 누르거나 이웃 칸으로 밀면 즉시 발동! 아이템끼리 겹치면 초강력 콤보! (오른쪽 <strong>가이드</strong> 버튼)</p>
     <div class="char-strip" id="startChars"></div>
     <div class="chapter-tabs" id="chapterTabs"></div>
     <div class="stage-grid" id="stageGrid"></div>
@@ -2482,7 +2484,6 @@
   let exitOpen = false;
   let historyArmed = false;
   let stageMenuReturn = null; // where the stage-select overlay should go back to: 'intro' | 'game'
-  let spawnBagState = {};
   let tileLayerEl = null;
   let iceLayerEl = null;
   let hintLayerEl = null;
@@ -3648,30 +3649,79 @@
     return out;
   }
 
-  // ---- v8 special-item spawn balance: shuffled draw-bags so every item shows up often (no bomb-flood) ----
-  // Each bag is reshuffled every time it empties → the mix stays close to these ratios over play.
-  const SPAWN_BAGS = {
-    // L/T crossing (5+ cells): bomb 40% · tornado 35% · rainbow 25%
-    cross: ['bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'tornado', 'rainbow', 'rainbow', 'rainbow', 'rainbow', 'rainbow'],
-    // 2×2 square cluster: line 40% (h/v) · tornado 30% · bomb 30%
-    square: ['line', 'line', 'line', 'line', 'tornado', 'tornado', 'tornado', 'bomb', 'bomb', 'bomb'],
-    // big cluster (6+ cells): rainbow 2 : tornado 1 (premium reward for a rare big shape)
-    bigCluster: ['rainbow', 'rainbow', 'tornado'],
-    // straight 6+ line: tornado 2 : rainbow 1
-    longLine: ['tornado', 'tornado', 'rainbow']
-  };
-  function drawSpawnBag(name) {
-    let bag = spawnBagState[name];
-    if (!bag || bag.length === 0) {
-      bag = SPAWN_BAGS[name].slice();
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const t = bag[i]; bag[i] = bag[j]; bag[j] = t;
-      }
+  // ---- v9 shape-fixed special item rules: 100% deterministic, no random bags ----
+  // Every cleared shape decides its own item by what the player actually made:
+  //   ① straight line 5+ OR connected same-colour group of 6+ cells → rainbow LP
+  //   ② L/T cross of 5 cells (a 3-line and a 3-line crossing) → tornado
+  //   ③ 2×2 square → bomb
+  //   ④ straight 4 → line in the cleared direction (가로 → ↔ 줄팡, 세로 → ↕ 줄팡)
+  //   (a plain straight 3-match gives no special item)
+  // A 2×2 square that is only part of a 5+ L/T or a 6+ group follows the bigger shape's rule.
+  function planMatchSpecials(runs) {
+    const plans = [];
+    const byType = new Map();
+    for (const run of runs) {
+      if (!byType.has(run.type)) byType.set(run.type, []);
+      byType.get(run.type).push(run);
     }
-    const v = bag.pop();
-    spawnBagState[name] = bag;
-    return v;
+    byType.forEach((typeRuns, type) => {
+      // every matched cell of this colour; cells that touch orthogonally merge into one group
+      const cellMap = new Map();
+      for (const run of typeRuns) for (const p of run.cells) cellMap.set(keyOf(p.r, p.c), p);
+      const visited = new Set();
+      cellMap.forEach((start, sk) => {
+        if (visited.has(sk)) return;
+        const cells = [];
+        const queue = [start];
+        visited.add(sk);
+        while (queue.length > 0) {
+          const p = queue.pop();
+          cells.push(p);
+          for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+            const nk = keyOf(p.r + dr, p.c + dc);
+            if (cellMap.has(nk) && !visited.has(nk)) { visited.add(nk); queue.push(cellMap.get(nk)); }
+          }
+        }
+        const cellKeys = new Set(cells.map((p) => keyOf(p.r, p.c)));
+        const compRuns = typeRuns.filter((run) => cellKeys.has(keyOf(run.cells[0].r, run.cells[0].c)));
+        const hCells = new Set();
+        const vCells = new Set();
+        const lineRuns = [];
+        let hasSquare = false;
+        let maxLine = 0;
+        for (const run of compRuns) {
+          if (run.kind === 'square') { hasSquare = true; continue; }
+          lineRuns.push(run);
+          if (run.cells.length > maxLine) maxLine = run.cells.length;
+          for (const p of run.cells) (run.dir === 'h' ? hCells : vCells).add(keyOf(p.r, p.c));
+        }
+        let cross = false;
+        hCells.forEach((k) => { if (vCells.has(k)) cross = true; });
+
+        if (maxLine >= 5 || cells.length >= 6) {
+          // ① straight 5+ or a 6+ connected group → rainbow LP
+          let ordered = cells;
+          if (!hasSquare && lineRuns.length === 1 && lineRuns[0].cells.length >= 5) {
+            const run = lineRuns[0];
+            ordered = [run.cells[Math.floor(run.cells.length / 2)], ...run.cells];
+          }
+          plans.push({ special: 'rainbow', type: -1, cells: ordered });
+        } else if (cross) {
+          // ② 5-cell L/T cross (3-line × 3-line) → tornado
+          plans.push({ special: 'tornado', type: -1, cells });
+        } else if (hasSquare) {
+          // ③ 2×2 square → bomb
+          plans.push({ special: 'bomb', type, cells });
+        } else {
+          // ④ straight 4 → line in the cleared direction; straight 3 → no item
+          for (const run of lineRuns) {
+            if (run.cells.length !== 4) continue;
+            plans.push({ special: run.dir, type, cells: run.cells });
+          }
+        }
+      });
+    });
+    return plans;
   }
 
   // Expand any special tiles that are caught in a cleared set (chain reactions, guarded by visited set).
@@ -3796,16 +3846,7 @@
       sfxMatch(localCombo);
 
       const seedMap = new Map();
-      const lineCount = new Map();
       for (const run of runs) {
-        if (run.kind === 'line') {
-          for (const p of run.cells) {
-            const k = keyOf(p.r, p.c);
-            const cur = lineCount.get(k) || { h: false, v: false, type: run.type, r: p.r, c: p.c };
-            cur[run.dir] = true;
-            lineCount.set(k, cur);
-          }
-        }
         for (const p of run.cells) seedMap.set(keyOf(p.r, p.c), p);
       }
 
@@ -3823,75 +3864,26 @@
         saveItems();
         return rk === 'hammer' ? '🔨망치' : rk === 'shuffle' ? '🔀섞기' : '➕5이동';
       };
-      // v8: one place that turns a bag draw into the matching special tile + popup
-      const spawnSpecial = (anchor, type, pick) => {
-        if (pick === 'bomb') {
+      // v9: the cleared shape itself decides the special item (no random draw)
+      const spawnSpecial = (anchor, type, special) => {
+        if (special === 'bomb') {
           if (addSpawn(anchor, type, 'bomb')) showPopup(anchor.r, anchor.c, '💣 폭탄 생성!', '#9c5200');
-        } else if (pick === 'tornado') {
+        } else if (special === 'tornado') {
           if (addSpawn(anchor, -1, 'tornado')) {
             const rName = grantTrayItem();
             showPopup(anchor.r, anchor.c, `🌪️ 회오리! ${rName}+1`, '#0b7a74');
           }
-        } else if (pick === 'rainbow') {
+        } else if (special === 'rainbow') {
           if (addSpawn(anchor, -1, 'rainbow')) showPopup(anchor.r, anchor.c, '🌈 무지개 LP!', '#9c5200');
-        } else if (pick === 'line') {
-          const dir = Math.random() < 0.5 ? 'h' : 'v';
-          if (addSpawn(anchor, type >= 0 ? type : 0, dir)) {
-            showPopup(anchor.r, anchor.c, dir === 'h' ? '↔ 줄팡 생성!' : '↕ 줄팡 생성!', '#0b7a74');
+        } else if (special === 'h' || special === 'v') {
+          if (addSpawn(anchor, type >= 0 ? type : 0, special)) {
+            showPopup(anchor.r, anchor.c, special === 'h' ? '↔ 줄팡 생성!' : '↕ 줄팡 생성!', '#0b7a74');
           }
         }
       };
-
-      // 1) L / T shape (5+ crossing lines) -> balanced draw-bag: bomb 40% · tornado 35% · rainbow 25%
-      lineCount.forEach((info) => {
-        if (info.h && info.v) {
-          spawnSpecial({ r: info.r, c: info.c }, info.type, drawSpawnBag('cross'));
-        }
-      });
-
-      // 2) 2x2 square clusters: 6+ cells -> tornado / rainbow; 2×2 -> line / tornado / bomb (draw-bag)
-      const squareRuns = runs.filter((r) => r.kind === 'square');
-      const clusters = [];
-      for (const sq of squareRuns) {
-        let merged = null;
-        for (const cl of clusters) {
-          if (cl.type === sq.type && cl.cells.some((p) => sq.cells.some((q) => q.r === p.r && q.c === p.c))) { merged = cl; break; }
-        }
-        if (merged) {
-          for (const p of sq.cells) if (!merged.cells.some((q) => q.r === p.r && q.c === p.c)) merged.cells.push(p);
-        } else {
-          clusters.push({ type: sq.type, cells: sq.cells.slice() });
-        }
-      }
-      for (const cl of clusters) {
-        const anchor = pickAnchorCell(cl.cells, usedAnchors, spawnHints);
-        if (cl.cells.length >= 6) {
-          spawnSpecial(anchor, -1, drawSpawnBag('bigCluster')); // tornado / rainbow only
-        } else {
-          spawnSpecial(anchor, cl.type, drawSpawnBag('square')); // line / tornado / bomb
-        }
-      }
-
-      // 3) Straight lines: 6+ -> tornado/rainbow bag · 5 -> rainbow · 4 -> line (h/v) — always reliable
-      for (const run of runs) {
-        if (run.kind !== 'line') continue;
-        const inCross = run.cells.some((p) => { const li = lineCount.get(keyOf(p.r, p.c)); return li && li.h && li.v; });
-        if (inCross) continue;
-        if (run.cells.length >= 6) {
-          const anchor = pickAnchorCell(run.cells, usedAnchors, spawnHints);
-          spawnSpecial(anchor, -1, drawSpawnBag('longLine')); // tornado 2 : rainbow 1
-        } else if (run.cells.length === 5) {
-          const centerCell = run.cells[Math.floor(run.cells.length / 2)];
-          const anchor = pickAnchorCell([centerCell, ...run.cells], usedAnchors, spawnHints);
-          if (addSpawn(anchor, -1, 'rainbow')) {
-            showPopup(anchor.r, anchor.c, '🌈 무지개 LP!', '#9c5200');
-          }
-        } else if (run.cells.length === 4) {
-          const anchor = pickAnchorCell(run.cells, usedAnchors, spawnHints);
-          if (addSpawn(anchor, run.type, run.dir)) {
-            showPopup(anchor.r, anchor.c, run.dir === 'h' ? '↔ 줄팡 생성!' : '↕ 줄팡 생성!', '#0b7a74');
-          }
-        }
+      for (const plan of planMatchSpecials(runs)) {
+        const anchor = pickAnchorCell(plan.cells, usedAnchors, spawnHints);
+        spawnSpecial(anchor, plan.type, plan.special);
       }
 
       // ---- Chain-trigger specials caught in this clear ----
@@ -4888,10 +4880,10 @@
     if (guideMissionList) guideMissionList.innerHTML = missionRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
     const spawnRows = [
-      { cls: 'g-line', ico: `<span class="guide-ico g-line">${LINE_SVG}</span>`, text: '<b>줄팡 (↔/↕)</b> — 가로·세로 <b>4개</b> 맞추기<br>한 줄을 통째로 썰어버려요! (톡 누르거나 밀어도 즉시 발동!)' },
-      { cls: 'g-bomb', ico: `<span class="guide-ico g-bomb">${BOMB_SVG}</span>`, text: '<b>폭탄</b> — <b>L/T 교차</b>(5개+) 또는 <b>2×2</b><br>주변 3×3을 폭발시켜요! (톡 누르거나 밀어도 즉시 3×3 폭발!)' },
-      { cls: 'g-rainbow', ico: `<span class="guide-ico g-rainbow">${RAINBOW_SVG}</span>`, text: '<b>무지개 LP</b> — 일직선 <b>5개</b><br>캐릭터와 겹치면 그 캐릭터 싹쓸이! 톡 누르면 보드에 가장 많은 캐릭터를 싹쓸이!' },
-      { cls: 'g-tornado', ico: `<span class="guide-ico g-tornado">${TORNADO_SVG}</span>`, text: '<b>회오리</b> — 일직선 <b>6개+</b> / 큰 덩어리<br>톡 누르거나 밀면 3×3 + 얼음 5칸을 빨아들여요!' }
+      { cls: 'g-line', ico: `<span class="guide-ico g-line">${LINE_SVG}</span>`, text: '<b>줄팡 (↔/↕)</b> — 가로·세로 <b>4개</b> 맞추기<br>깬 방향 그대로 한 줄을 통째로 썰어버려요! (가로 4개 → ↔ / 세로 4개 → ↕)' },
+      { cls: 'g-bomb', ico: `<span class="guide-ico g-bomb">${BOMB_SVG}</span>`, text: '<b>폭탄</b> — <b>2×2 정사각형</b> 맞추기<br>주변 3×3을 폭발시켜요! (톡 누르거나 밀어도 즉시 3×3 폭발!)' },
+      { cls: 'g-tornado', ico: `<span class="guide-ico g-tornado">${TORNADO_SVG}</span>`, text: '<b>회오리</b> — <b>L/T 교차</b>(5개)<br>톡 누르거나 밀면 3×3 + 얼음 5칸을 빨아들여요!' },
+      { cls: 'g-rainbow', ico: `<span class="guide-ico g-rainbow">${RAINBOW_SVG}</span>`, text: '<b>무지개 LP</b> — 일직선 <b>5개+</b> 또는 <b>6개+ 큰 묶음</b><br>캐릭터와 겹치면 그 캐릭터 싹쓸이! 톡 누르면 보드에 가장 많은 캐릭터를 싹쓸이!' }
     ];
     guideSpawnList.innerHTML = spawnRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
@@ -4918,10 +4910,10 @@
   function buildLegend() {
     if (!legendRow) return;
     legendRow.innerHTML = [
-      `<span class="legend-item"><i class="legend-ico l-line">${LINE_SVG}</i>4개=줄팡</span>`,
-      `<span class="legend-item"><i class="legend-ico l-bomb">${BOMB_SVG}</i>L/T·2×2=폭탄</span>`,
-      `<span class="legend-item"><i class="legend-ico l-rainbow">${RAINBOW_SVG}</i>5개=무지개LP</span>`,
-      `<span class="legend-item"><i class="legend-ico l-tornado">${TORNADO_SVG}</i>6개+=회오리</span>`,
+      `<span class="legend-item"><i class="legend-ico l-line">${LINE_SVG}</i>4개=깬방향 줄팡</span>`,
+      `<span class="legend-item"><i class="legend-ico l-bomb">${BOMB_SVG}</i>2×2=폭탄</span>`,
+      `<span class="legend-item"><i class="legend-ico l-tornado">${TORNADO_SVG}</i>L/T(5개)=회오리</span>`,
+      `<span class="legend-item"><i class="legend-ico l-rainbow">${RAINBOW_SVG}</i>직선5개+·6개+묶음=무지개LP</span>`,
       `<span class="legend-item">아이템끼리 겹치면 콤보!</span>`
     ].join('');
   }
