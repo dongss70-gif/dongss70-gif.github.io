@@ -34,10 +34,12 @@
    * Chosen: #1 Cozy midnight arcade puzzle mat.
    * v3: BGM (melody + bass only, clock-tick percussion removed) + richer SFX, higher difficulty (ice tiles + tighter moves), 3x3 square bomb (L/T & 2x2 matches),
    * and a persistent item tray (Hammer / Shuffle / +5 Moves) earned on stage clears.
-   * v8: intro title screen (START + music), exit confirm dialog ("종료할까요?"), every special item fires on tap or swap,
+   * v8: intro title screen (START + music), exit confirm dialog ("나가시겠어요?"), every special item fires on tap or swap,
    * seeded-random balanced ice placement (~+20% budget) and balanced special-item spawn bags.
    * v9: shape-fixed special items (random bags removed): straight 4 → line in the cleared direction (↔/↕),
    * 2×2 square → bomb, L/T cross of 5 → tornado, straight 5+ or connected 6+ group → rainbow LP.
+   * v10: 줄팡 방향 = 플레이어가 민(스왑) 방향 — 좌우로 밀면 ↔ / 위아래로 밀면 ↕ (연쇄 매치는 깬 방향으로 폴백),
+   * 뒤로가기 1회에 즉시 "나가시겠어요?" 확인 모달(history 가드 + backbutton/Capacitor 브리지).
    */
 
   :root {
@@ -1532,13 +1534,13 @@
 </div>
 
 <!-- Exit Confirm Overlay -->
-<div class="overlay hidden" id="exitOverlay" role="dialog" aria-label="종료 확인">
+<div class="overlay hidden" id="exitOverlay" role="dialog" aria-label="나가기 확인">
   <div class="sheet confirm-sheet">
-    <h2>종료할까요?</h2>
+    <h2>나가시겠어요?</h2>
     <p>지금 나가면 이번 판은 처음부터 다시 시작해요.<br>배경음악도 함께 멈춰요.</p>
     <div class="confirm-btns">
       <button class="btn-secondary" id="btnExitStay" type="button">계속하기</button>
-      <button class="btn-primary confirm-quit" id="btnExitQuit" type="button">종료</button>
+      <button class="btn-primary confirm-quit" id="btnExitQuit" type="button">나가기</button>
     </div>
   </div>
 </div>
@@ -1547,7 +1549,7 @@
 <div class="overlay hidden" id="startOverlay">
   <div class="sheet">
     <h2>피클팡!</h2>
-    <p>카드를 끌어당겨 맞추세요!<br>4개=<strong>깬 방향 줄팡</strong> · 2×2=<strong>폭탄</strong> · L/T(5개)=<strong>회오리</strong> · 직선 5개+/6개+ 묶음=<strong>무지개 LP</strong><br><strong>얼음</strong>을 다 깨면 클리어! 반짝이는 두꺼운 얼음은 두 번 깨요.<br>아이템을 톡 누르거나 이웃 칸으로 밀면 즉시 발동! 아이템끼리 겹치면 초강력 콤보! (오른쪽 <strong>가이드</strong> 버튼)</p>
+    <p>카드를 끌어당겨 맞추세요!<br>4개=<strong>민 방향 줄팡</strong> · 2×2=<strong>폭탄</strong> · L/T(5개)=<strong>회오리</strong> · 직선 5개+/6개+ 묶음=<strong>무지개 LP</strong><br><strong>얼음</strong>을 다 깨면 클리어! 반짝이는 두꺼운 얼음은 두 번 깨요.<br>아이템을 톡 누르거나 이웃 칸으로 밀면 즉시 발동! 아이템끼리 겹치면 초강력 콤보! (오른쪽 <strong>가이드</strong> 버튼)</p>
     <div class="char-strip" id="startChars"></div>
     <div class="chapter-tabs" id="chapterTabs"></div>
     <div class="stage-grid" id="stageGrid"></div>
@@ -3654,10 +3656,12 @@
   //   ① straight line 5+ OR connected same-colour group of 6+ cells → rainbow LP
   //   ② L/T cross of 5 cells (a 3-line and a 3-line crossing) → tornado
   //   ③ 2×2 square → bomb
-  //   ④ straight 4 → line in the cleared direction (가로 → ↔ 줄팡, 세로 → ↕ 줄팡)
+  //   ④ straight 4 → line in the direction the player PUSHED (swapped):
+  //      좌우로 밀어 만든 4줄 → ↔ (h) / 위아래로 밀어 만든 4줄 → ↕ (v) — the matched line's own direction does not matter.
+  //      A cascade clear (no swapDir, i.e. not right after a player swap) falls back to the cleared line's direction (가로 → ↔, 세로 → ↕).
   //   (a plain straight 3-match gives no special item)
   // A 2×2 square that is only part of a 5+ L/T or a 6+ group follows the bigger shape's rule.
-  function planMatchSpecials(runs) {
+  function planMatchSpecials(runs, swapDir = null) {
     const plans = [];
     const byType = new Map();
     for (const run of runs) {
@@ -3713,10 +3717,10 @@
           // ③ 2×2 square → bomb
           plans.push({ special: 'bomb', type, cells });
         } else {
-          // ④ straight 4 → line in the cleared direction; straight 3 → no item
+          // ④ straight 4 → swap (push) direction on the first clear after a player swap; cascade (swapDir null) → cleared direction
           for (const run of lineRuns) {
             if (run.cells.length !== 4) continue;
-            plans.push({ special: run.dir, type, cells: run.cells });
+            plans.push({ special: swapDir || run.dir, type, cells: run.cells });
           }
         }
       });
@@ -3833,13 +3837,18 @@
     }
   }
 
-  async function resolveBoard(spawnHints = []) {
+  async function resolveBoard(spawnHints = [], swapDir = null) {
     clearHints();
     clearHintTimer();
     let localCombo = 0;
     while (true) {
       const runs = findMatches();
       if (runs.length === 0) break;
+
+      // v10: the swap (push) direction applies ONLY to the first clear right after the player's swap.
+      // Every cascade pass after a drop has no swapDir → falls back to the cleared line's own direction.
+      const firstSwapDir = swapDir;
+      swapDir = null;
 
       localCombo += 1;
       showCombo(localCombo);
@@ -3881,7 +3890,7 @@
           }
         }
       };
-      for (const plan of planMatchSpecials(runs)) {
+      for (const plan of planMatchSpecials(runs, firstSwapDir)) {
         const anchor = pickAnchorCell(plan.cells, usedAnchors, spawnHints);
         spawnSpecial(anchor, plan.type, plan.special);
       }
@@ -4681,7 +4690,9 @@
 
     movesLeft = Math.max(0, movesLeft - 1);
     syncHud();
-    await resolveBoard([{ r: r1, c: c1 }, { r: r2, c: c2 }]);
+    // v10: 좌우로 밀면('h') ↔ / 위아래로 밀면('v') ↕ 줄팡 — the push direction decides the 4-line special
+    const swapDir = r1 === r2 ? 'h' : 'v';
+    await resolveBoard([{ r: r1, c: c1 }, { r: r2, c: c2 }], swapDir);
 
     if (isStageCleared()) await finishStage(true);
     else if (movesLeft <= 0) await finishStage(false);
@@ -4880,7 +4891,7 @@
     if (guideMissionList) guideMissionList.innerHTML = missionRows.map((r) => `<div class="guide-item">${r.ico}<div>${r.text}</div></div>`).join('');
 
     const spawnRows = [
-      { cls: 'g-line', ico: `<span class="guide-ico g-line">${LINE_SVG}</span>`, text: '<b>줄팡 (↔/↕)</b> — 가로·세로 <b>4개</b> 맞추기<br>깬 방향 그대로 한 줄을 통째로 썰어버려요! (가로 4개 → ↔ / 세로 4개 → ↕)' },
+      { cls: 'g-line', ico: `<span class="guide-ico g-line">${LINE_SVG}</span>`, text: '<b>줄팡 (↔/↕)</b> — 가로·세로 <b>4개</b> 맞추기<br>민(스왑) 방향 그대로 한 줄을 통째로 썰어버려요! (좌우로 밀면 ↔ / 위아래로 밀면 ↕)' },
       { cls: 'g-bomb', ico: `<span class="guide-ico g-bomb">${BOMB_SVG}</span>`, text: '<b>폭탄</b> — <b>2×2 정사각형</b> 맞추기<br>주변 3×3을 폭발시켜요! (톡 누르거나 밀어도 즉시 3×3 폭발!)' },
       { cls: 'g-tornado', ico: `<span class="guide-ico g-tornado">${TORNADO_SVG}</span>`, text: '<b>회오리</b> — <b>L/T 교차</b>(5개)<br>톡 누르거나 밀면 3×3 + 얼음 5칸을 빨아들여요!' },
       { cls: 'g-rainbow', ico: `<span class="guide-ico g-rainbow">${RAINBOW_SVG}</span>`, text: '<b>무지개 LP</b> — 일직선 <b>5개+</b> 또는 <b>6개+ 큰 묶음</b><br>캐릭터와 겹치면 그 캐릭터 싹쓸이! 톡 누르면 보드에 가장 많은 캐릭터를 싹쓸이!' }
@@ -4910,7 +4921,7 @@
   function buildLegend() {
     if (!legendRow) return;
     legendRow.innerHTML = [
-      `<span class="legend-item"><i class="legend-ico l-line">${LINE_SVG}</i>4개=깬방향 줄팡</span>`,
+      `<span class="legend-item"><i class="legend-ico l-line">${LINE_SVG}</i>4개=민방향 줄팡</span>`,
       `<span class="legend-item"><i class="legend-ico l-bomb">${BOMB_SVG}</i>2×2=폭탄</span>`,
       `<span class="legend-item"><i class="legend-ico l-tornado">${TORNADO_SVG}</i>L/T(5개)=회오리</span>`,
       `<span class="legend-item"><i class="legend-ico l-rainbow">${RAINBOW_SVG}</i>직선5개+·6개+묶음=무지개LP</span>`,
@@ -4938,6 +4949,7 @@
       resetHintTimer();
     }
     guideWasPlaying = false;
+    if (screenMode === 'game') armBackTrap();
   }
 
   // ---- v8: Intro (title) screen · exit confirm · back-button trap ----
@@ -4971,6 +4983,7 @@
     resultOverlay.classList.add('hidden');
     guideOverlay.classList.add('hidden');
     if (introOverlay) introOverlay.classList.remove('hidden', 'leaving');
+    releaseBackTrap();
     refreshIntro();
   }
 
@@ -5010,6 +5023,7 @@
   function closeExitConfirm() {
     exitOpen = false;
     exitOverlay.classList.add('hidden');
+    armBackTrap(); // 계속하기: make sure a fresh guard entry sits on top again
   }
 
   function quitToIntro(tryNativeExit) {
@@ -5027,24 +5041,62 @@
     }
   }
 
-  // History trap so the browser / WebView back button asks "종료할까요?" instead of leaving immediately.
+  // History trap so the browser / WebView back button asks "나가시겠어요?" on the VERY FIRST press instead of leaving.
+  // - armBackTrap(): guarantees a { ppGame: true } guard entry sits on top of the history stack (duplicate-push flag `historyArmed`).
+  // - popstate: our guard entry was just popped → answer this one back press immediately (confirm opens; while it is
+  //   already open, another back acts as 계속하기) and push a fresh guard so the next back is caught too.
+  // - backbutton / Capacitor App backButton: same confirm opens at once; the guard stays armed.
   function armBackTrap() {
     if (historyArmed) return;
     try {
       if (window.history && typeof window.history.pushState === 'function') {
-        window.history.pushState({ picklePang: 'game' }, '');
+        window.history.pushState({ ppGame: true, picklePang: 'game' }, '');
         historyArmed = true;
       }
     } catch (_) {}
   }
   function disarmBackTrap() { historyArmed = false; }
-
-  function onBackRequest() {
-    if (screenMode !== 'game') return;
-    if (!exitOpen) openExitConfirm();
+  function releaseBackTrap() {
+    // Back on the title screen: pop our own guard entry so the intro behaves normally.
+    if (!historyArmed) return;
+    historyArmed = false;
     try {
-      if (window.history && typeof window.history.pushState === 'function') window.history.pushState({ picklePang: 'game' }, '');
+      if (window.history && typeof window.history.back === 'function') window.history.back();
     } catch (_) {}
+  }
+
+  function closeSubModalsForBack() {
+    if (guideOverlay && !guideOverlay.classList.contains('hidden')) closeGuide();
+    if (startOverlay && !startOverlay.classList.contains('hidden')) btnStagesClose.click();
+  }
+
+  // popstate: the browser/WebView consumed our guard entry — answer this ONE back press immediately.
+  function onHistoryBack() {
+    if (screenMode !== 'game') { historyArmed = false; return; }
+    historyArmed = false;
+    if (exitOpen) {
+      // another back while "나가시겠어요?" is already up → acts as 계속하기, stays in the game
+      closeExitConfirm();
+      if (screenMode === 'game') resetHintTimer();
+    } else {
+      closeSubModalsForBack();
+      if (screenMode !== 'game') return;
+      openExitConfirm();
+    }
+    armBackTrap();
+  }
+
+  // Native back button (Cordova document 'backbutton' / Capacitor App 'backButton') — the history entry is not popped.
+  function onBackRequest() {
+    if (screenMode !== 'game') {
+      if (startOverlay && !startOverlay.classList.contains('hidden')) btnStagesClose.click();
+      return;
+    }
+    if (exitOpen) { armBackTrap(); return; } // keep the confirm card up; never let the shell close on its own
+    closeSubModalsForBack();
+    if (screenMode !== 'game') return;
+    openExitConfirm();
+    armBackTrap();
   }
 
   // ---- Controls ----
@@ -5226,13 +5278,21 @@
   });
   exitOverlay.addEventListener('click', (e) => { if (e.target === exitOverlay) btnExitStay.click(); });
 
-  // Browser / WebView back button → "종료할까요?" instead of leaving straight away
+  // Browser / WebView back button → "나가시겠어요?" on the first press instead of leaving straight away
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('popstate', () => { onBackRequest(); });
+    window.addEventListener('popstate', () => { onHistoryBack(); });
   }
   if (document && typeof document.addEventListener === 'function') {
     document.addEventListener('backbutton', (e) => { if (e && e.preventDefault) e.preventDefault(); onBackRequest(); }, false);
   }
+  // Capacitor App bridge (native shell hardware back) — wired only when the plugin actually exists
+  try {
+    const capPlugins = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins) || null;
+    const capApp = capPlugins && capPlugins.App;
+    if (capApp && typeof capApp.addListener === 'function') {
+      capApp.addListener('backButton', () => { onBackRequest(); });
+    }
+  } catch (_) {}
 
   // Keep tile/ice layers aligned when the viewport rotates or resizes
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
