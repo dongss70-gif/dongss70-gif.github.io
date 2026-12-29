@@ -41,10 +41,12 @@
    * v10: 줄팡 방향 = 플레이어가 민(스왑) 방향 — 좌우로 밀면 ↔ / 위아래로 밀면 ↕ (연쇄 매치는 깬 방향으로 폴백),
    * 뒤로가기 1회에 즉시 "나가시겠어요?" 확인 모달(history 가드 + backbutton/Capacitor 브리지).
    * v11: 안드로이드 네이티브 뒤로가기(window.__pickleHandleBack + AndroidBridge.exitApp).
-   * v12 (Android v7): 1~100단계는 100% 그대로 두고, 101+ 후반 일반판·25단계 보스판만 2겹 얼음 비중을 조금 올리고
+   * v12 (Android v7): 1~100단계는 100% 그대로 두고, 101+ 후반 일반판·보스판만 2겹 얼음 비중을 조금 올리고
    * 이동 수를 1~2회 살짝 조임.
    * v13 (Android v8): 10·20·…·100단계 첫 클리어마다 실제 보드에서 팡팡 터지는 '보너스 타임'(6~8 불꽃 파동,
    * 특수 아이템 스르륵 생성 → 연쇄 자동 폭발 → 새 캐릭터 리필 반복, 실시간 +아이템 카운터, 트레이 아이템 +3·100단계 +5).
+   * v14 (Android v9): 보스 스테이지 주기 25단계마다 → 15단계마다(15·30·45·60·75·90·105…).
+   * 10단계마다 보너스 타임(10·20·…·100)은 그대로 — 30·60·90은 보스와 보너스 타임을 함께 가진다.
    */
 
   :root {
@@ -2022,7 +2024,7 @@
         if (terrain.mask[r][c] === 1) activeCells.push({ r, c });
       }
     }
-    const isBoss = n >= 25 && n % 25 === 0;
+    const isBoss = n >= 15 && n % 15 === 0;
     const isRest = n >= 10 && n % 10 === 0 && !isBoss;
     const tier = Math.min(5, Math.floor((n - 1) / 80)); // difficulty ramp 0..5
 
@@ -2734,7 +2736,7 @@
       const locked = i > unlockedStage;
       const stars = getStageStars(i);
       const t = getTerrainForStage(i);
-      const isBoss = i >= 25 && i % 25 === 0;
+      const isBoss = i >= 15 && i % 15 === 0;
       btn.className = 'stage-tile' + (i === unlockedStage ? ' current' : '') + (locked ? ' locked' : '');
       btn.title = `${i}단계${isBoss ? ' (보스)' : ''} · ${t.name}`;
       btn.innerHTML = `<span>${isBoss ? '👑' : ''}${i} <small style="font-size:10px;opacity:.75">${t.icon}</small></span><span class="stage-stars">${locked ? '🔒' : '★'.repeat(stars) + '☆'.repeat(3 - stars)}</span>`;
@@ -5369,7 +5371,7 @@
     hideStageGoal(true);
     const n = stageCfg.stage;
     sgTop.textContent = `STAGE ${n}`;
-    const isBoss = n >= 25 && n % 25 === 0;
+    const isBoss = n >= 15 && n % 15 === 0;
     const isRest = n >= 10 && n % 10 === 0 && !isBoss;
     if (isBoss) {
       sgBadge.textContent = '👑 보스 스테이지';
