@@ -202,19 +202,57 @@
     border-radius: 999px;
     margin-bottom: 4px;
   }
+  ul.fresh {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  ul.fresh li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 0;
+    border-top: 2px dashed #f1e6f2;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  ul.fresh li:first-child { border-top: 0; padding-top: 0; }
+  ul.fresh li:last-child { padding-bottom: 0; }
+  ul.fresh .ico { flex: 0 0 24px; font-size: 17px; line-height: 1.45; text-align: center; }
+  ul.fresh strong { color: var(--ink); }
+  .warn-tip {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: #fff6e5;
+    border: 1.5px dashed #ffd28a;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #7a5200;
+    line-height: 1.55;
+  }
 </style>
 </head>
 <body>
   <main class="wrap">
     <section class="hero">
       <img class="icon" src="./icon.png" alt="피클팡 아이콘" width="128" height="128">
-      <h1>피클팡 <span class="ver">v1.0.0 (최종 v9 테스트판)</span></h1>
+      <h1>피클팡 <span class="ver">v2.5 (최신 테스트판) · versionCode 12</span></h1>
       <p class="subtitle">얼음 깨기 1,000단계 · 15단계마다 보스판 · 광고 없음 · 2.4MB</p>
-      <a class="dl-btn" href="./pickle-pang-v9.apk" download="pickle-pang-v9.apk">📲 안드로이드 APK 다운로드 (2.4MB)</a>
-      <div class="dl-meta">파일명: pickle-pang-v9.apk · 안드로이드 전용</div>
+      <a class="dl-btn" href="./pickle-pang-v2.5.apk" download="pickle-pang-v2.5.apk">📲 안드로이드 APK 다운로드 (2.4MB)</a>
+      <div class="dl-meta">파일명: pickle-pang-v2.5.apk · 안드로이드 전용 (Android 8.0+)</div>
 
       <a class="play-btn" href="./play/">🍎 아이폰 / 웹으로 바로 플레이</a>
       <p class="install-tip">아이폰 앱처럼 설치하는 법:<br>Safari로 열기 → 하단 공유(↑) 버튼 → '홈 화면에 추가' 누르면 앱 아이콘이 생겨요!</p>
+    </section>
+
+    <section class="card">
+      <h2>✨ v2.5 새 기능</h2>
+      <ul class="fresh">
+        <li><span class="ico">🧊</span><span><strong>얼음은 1~2겹만</strong> — 헷갈리던 3겹 얼음은 삭제하고 1·2겹으로 통일했어요</span></li>
+        <li><span class="ico">⚡</span><span><strong>시안 소닉 레이저 줄팡</strong> — 불꽃 대신 크리스털 시안빛 레이저가 보드를 가로질러요</span></li>
+        <li><span class="ico">🔥</span><span><strong>난이도 상향</strong> — 이동 횟수는 그대로 두고 장애물·배치를 더 빽빽하게 올렸어요</span></li>
+      </ul>
     </section>
 
     <section class="card">
@@ -233,6 +271,7 @@
           <span class="txt">받은 파일 열기 → <span class="k">출처를 알 수 없는 앱 허용</span> 켜면 설치 끝!</span>
         </li>
       </ol>
+      <p class="warn-tip">예전 피클팡 테스트판을 설치했다면 먼저 삭제한 뒤 설치해 주세요. (빌드마다 서명 키가 달라 기존 앱 위에 덮어쓰기가 되지 않아요.)</p>
     </section>
 
     <p class="note">
